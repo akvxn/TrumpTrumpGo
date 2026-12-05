@@ -6,6 +6,17 @@ use crate::parametres::{FiltreAdulte, Parametres};
 
 const DUCKDUCKGO: &str = "https://duckduckgo.com/";
 
+/// Réglages de DuckDuckGo qui masquent ses invitations à installer son navigateur.
+/// Non documentés par DuckDuckGo : ils peuvent changer sans préavis.
+const SANS_INVITATIONS: [(&str, &str); 6] = [
+    ("kak", "-1"),
+    ("kax", "-1"),
+    ("kaq", "-1"),
+    ("kap", "-1"),
+    ("kao", "-1"),
+    ("kau", "-1"),
+];
+
 /// La page d'accueil choisie, ou celle de DuckDuckGo.
 pub fn accueil(parametres: &Parametres) -> String {
     if parametres.page_accueil.is_empty() {
@@ -65,9 +76,7 @@ fn duckduckgo(termes: Option<&str>, parametres: &Parametres) -> String {
     if !parametres.region.is_empty() {
         options.push(("kl", &parametres.region));
     }
-    if options.is_empty() {
-        return DUCKDUCKGO.to_string();
-    }
+    options.extend(SANS_INVITATIONS);
     Url::parse_with_params(DUCKDUCKGO, options)
         .expect("l'URL de DuckDuckGo est valide")
         .into()
@@ -77,13 +86,20 @@ fn duckduckgo(termes: Option<&str>, parametres: &Parametres) -> String {
 mod tests {
     use super::*;
 
+    const MASQUES: &str = "kak=-1&kax=-1&kaq=-1&kap=-1&kao=-1&kau=-1";
+
+    fn ddg(debut: &str) -> String {
+        let lien = if debut.is_empty() { "?".to_string() } else { format!("?{debut}&") };
+        format!("{DUCKDUCKGO}{lien}{MASQUES}")
+    }
+
     fn defaut(saisie: &str) -> String {
         resoudre(saisie, &Parametres::default())
     }
 
     #[test]
     fn saisie_vide_ouvre_l_accueil() {
-        assert_eq!(defaut("   "), DUCKDUCKGO);
+        assert_eq!(defaut("   "), ddg(""));
     }
 
     #[test]
@@ -104,13 +120,13 @@ mod tests {
 
     #[test]
     fn phrase_envoyee_a_duckduckgo() {
-        assert_eq!(defaut("langage rust"), "https://duckduckgo.com/?q=langage+rust");
+        assert_eq!(defaut("langage rust"), ddg("q=langage+rust"));
     }
 
     #[test]
     fn nombre_et_mot_sont_des_recherches() {
-        assert_eq!(defaut("3.14"), "https://duckduckgo.com/?q=3.14");
-        assert_eq!(defaut("rust"), "https://duckduckgo.com/?q=rust");
+        assert_eq!(defaut("3.14"), ddg("q=3.14"));
+        assert_eq!(defaut("rust"), ddg("q=rust"));
     }
 
     #[test]
@@ -121,8 +137,8 @@ mod tests {
     #[test]
     fn preferences_ajoutees_a_la_recherche() {
         let p = Parametres { filtre: FiltreAdulte::Strict, region: "fr-fr".into(), ..Default::default() };
-        assert_eq!(resoudre("rust", &p), "https://duckduckgo.com/?q=rust&kp=1&kl=fr-fr");
-        assert_eq!(accueil(&p), "https://duckduckgo.com/?kp=1&kl=fr-fr");
+        assert_eq!(resoudre("rust", &p), ddg("q=rust&kp=1&kl=fr-fr"));
+        assert_eq!(accueil(&p), ddg("kp=1&kl=fr-fr"));
     }
 
     #[test]
