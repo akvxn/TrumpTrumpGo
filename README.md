@@ -1,0 +1,77 @@
+# Trumptrumpgo
+
+Un petit navigateur web open source écrit en Rust, avec **DuckDuckGo** comme moteur de recherche.
+Projet indépendant, sans lien avec DuckDuckGo.
+
+## Fonctions
+
+- Barre d'adresse : une adresse s'ouvre directement, tout autre texte est recherché sur DuckDuckGo
+- Précédent, suivant, recharger, accueil
+- Un seul onglet ; les liens « nouvelle fenêtre » s'ouvrent sur place
+
+L'affichage des pages est assuré par le moteur du système (WebView2 sous Windows),
+via les bibliothèques [wry](https://github.com/tauri-apps/wry) et [tao](https://github.com/tauri-apps/tao).
+
+## Compiler sous Windows
+
+Il faut :
+
+1. [Rust](https://rustup.rs/)
+2. Les « Build Tools » de Visual Studio, avec la charge « Développement Desktop en C++ »
+3. WebView2 (déjà présent sur la plupart des PC Windows 10 et 11)
+
+```powershell
+cargo run --release
+```
+
+## Créer l'exécutable Windows
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\construire.ps1
+```
+
+Le programme est créé dans `dist\Trumptrumpgo.exe` ; un double-clic le lance.
+L'exécutable n'est pas signé : sur un autre PC, Windows SmartScreen peut afficher un avertissement.
+
+## Première publication sur GitHub
+
+Il faut [Git](https://git-scm.com/download/win) et un compte GitHub.
+
+Le dépôt officiel est <https://github.com/akvxn/TrumpTrumpGo>. Pour publier une copie ailleurs :
+
+1. Sur github.com, créer un dépôt **vide** (sans README ni licence).
+2. Dans le dossier du projet, en remplaçant l'adresse par celle de ce dépôt :
+
+```powershell
+git init -b main
+```
+
+```powershell
+git remote add origin https://github.com/akvxn/TrumpTrumpGo.git
+```
+
+```powershell
+.\publier.ps1 "Premiere version"
+```
+
+Au premier envoi, Git ouvre une fenêtre pour vous connecter à GitHub.
+Si Git demande votre identité, configurez `git config --global user.name` et `user.email`
+(GitHub propose une adresse `noreply` pour ne pas publier la vôtre).
+
+## Publier chaque mise à jour
+
+```powershell
+.\publier.ps1 "Description de la mise a jour"
+```
+
+Le script lance les tests, crée le commit et l'envoie sur GitHub. Il s'arrête si une étape échoue.
+
+Si PowerShell bloque le script :
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\publier.ps1 "Description de la mise a jour"
+```
+
+## Licence
+
+[MIT](LICENSE)

@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<style>
+  :root { color-scheme: light dark; }
+  body { margin: 0; height: 100vh; display: flex; align-items: center; gap: 6px; padding: 0 8px;
+         box-sizing: border-box; font: 14px "Segoe UI", sans-serif; background: Canvas; overflow: hidden; }
+  button { width: 34px; height: 32px; border: 0; border-radius: 6px; background: transparent;
+           color: CanvasText; font-size: 17px; cursor: pointer; }
+  button:hover { background: rgba(128, 128, 128, .25); }
+  form { flex: 1; display: flex; }
+  input { flex: 1; height: 32px; padding: 0 14px; border: 1px solid GrayText; border-radius: 16px;
+          background: Field; color: FieldText; font: inherit; }
+</style>
+</head>
+<body>
+  <button data-cmd="retour" title="Précédent">←</button>
+  <button data-cmd="avance" title="Suivant">→</button>
+  <button data-cmd="recharger" title="Recharger">⟳</button>
+  <button data-cmd="accueil" title="Accueil">⌂</button>
+  <form id="formulaire">
+    <input id="adresse" spellcheck="false" autocomplete="off"
+           placeholder="Rechercher avec DuckDuckGo ou saisir une adresse">
+  </form>
+<script>
+  const champ = document.getElementById("adresse");
+  document.querySelectorAll("button").forEach(b =>
+    b.addEventListener("click", () => window.ipc.postMessage(b.dataset.cmd)));
+  document.getElementById("formulaire").addEventListener("submit", e => {
+    e.preventDefault();
+    window.ipc.postMessage("aller:" + champ.value);
+    champ.blur();
+  });
+  champ.addEventListener("focus", () => champ.select());
+  // Appelée par Rust quand la page change ; ne coupe pas une saisie en cours.
+  function afficherAdresse(url) {
+    if (document.activeElement !== champ) champ.value = url;
+  }
+</script>
+</body>
+</html>
