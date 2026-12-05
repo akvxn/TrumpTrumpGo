@@ -72,6 +72,11 @@ Si PowerShell bloque le script :
 powershell -ExecutionPolicy Bypass -File .\publier.ps1 "Description de la mise a jour"
 ```
 
+## Contributeurs
+
+- [akvxn](https://github.com/akvxn)
+- Claude (IA d'Anthropic) : aide à l'écriture du code et de la documentation
+
 ## Licence
 
 [MIT](LICENSE)
