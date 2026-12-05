@@ -1,7 +1,8 @@
 # <img src="assets/icone.png" width="32" alt=""> TrumpTrumpGo
 
 Un petit navigateur web open source écrit en Rust, avec **DuckDuckGo** comme moteur de recherche.
-Projet indépendant, sans lien avec DuckDuckGo.
+Projet indépendant et parodique, sans lien avec DuckDuckGo ni avec Donald Trump.
+Le logo est une caricature originale.
 
 ## Fonctions
 
