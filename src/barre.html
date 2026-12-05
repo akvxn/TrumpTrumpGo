@@ -4,15 +4,42 @@
 <meta charset="utf-8">
 <style>
 /*STYLE*/
-  body { height: 100vh; display: flex; align-items: center; gap: 4px; padding: 0 12px;
-         overflow: hidden; border-bottom: 1px solid var(--bord); user-select: none; }
+  body { height: 100vh; display: flex; flex-direction: column; overflow: hidden;
+         border-bottom: 1px solid var(--bord); user-select: none; }
+  #rangee { height: 40px; flex: none; display: flex; align-items: flex-end; gap: 4px; padding-left: 8px; }
+  #vide { flex: 1 0 48px; align-self: stretch; }
+  #fenetre { display: flex; align-self: stretch; }
+  #fenetre button { width: 46px; display: grid; place-items: center; padding: 0; border: 0;
+            background: transparent; }
+  #fenetre button:hover { background: var(--survol); }
+  #fenetre #quitter:hover { background: #e81123; color: #fff; }
+  #fenetre svg { width: 12px; height: 12px; stroke-width: 1.2; }
+  #bordure { position: absolute; top: 0; left: 0; right: 0; height: 4px; cursor: ns-resize; }
+  body.agrandie #bordure { display: none; }
+  #onglets { display: flex; gap: 4px; min-width: 0; }
+  .onglet { width: 220px; min-width: 0; height: 34px; display: flex; align-items: center; gap: 4px;
+            padding: 0 4px 0 12px; border: 1px solid transparent; border-bottom: 0;
+            border-radius: 10px 10px 0 0; color: var(--discret); }
+  .onglet:hover { background: var(--survol); }
+  .onglet.actif { background: var(--surface); border-color: var(--bord); color: var(--texte); }
+  .titre { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: transparent;
+           text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .croix { width: 22px; height: 22px; flex: none; display: grid; place-items: center; padding: 0;
+           border: 0; border-radius: 6px; background: transparent; }
+  .croix:hover { background: var(--survol); }
+  .croix svg { width: 13px; height: 13px; }
+  .onglet.charge .titre::before { content: ""; display: inline-block; width: 7px; height: 7px;
+           margin-right: 7px; border-radius: 50%; background: var(--accent); }
+  #nouvel { width: 30px; height: 30px; margin-bottom: 2px; }
+  #outils { flex: 1; display: flex; align-items: center; gap: 4px; padding: 0 12px;
+            background: var(--surface); border-top: 1px solid var(--bord); margin-top: -1px; }
   .bouton { width: 36px; height: 36px; flex: none; display: grid; place-items: center; border: 0;
             border-radius: 10px; background: transparent; transition: background .15s, transform .1s; }
   .bouton:hover { background: var(--survol); }
   .bouton:active { transform: scale(.92); }
   .bouton.actif { background: var(--accent); color: #fff; }
   form { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; height: 38px;
-         margin: 0 8px; padding: 0 16px; background: var(--surface); border: 1px solid var(--bord);
+         margin: 0 8px; padding: 0 16px; background: var(--fond); border: 1px solid var(--bord);
          border-radius: 19px; transition: border-color .15s, box-shadow .15s; }
   form:focus-within { border-color: var(--accent);
          box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
@@ -26,6 +53,22 @@
 </style>
 </head>
 <body>
+  <div id="rangee">
+    <div id="onglets" role="tablist"></div>
+    <button class="bouton" id="nouvel" data-cmd="nouvel" title="Nouvel onglet (Ctrl+T)" aria-label="Nouvel onglet">
+      <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+    <div id="vide"></div>
+    <div id="fenetre">
+      <button data-cmd="reduire" title="Réduire" aria-label="Réduire">
+        <svg viewBox="0 0 12 12"><path d="M1 6h10"/></svg></button>
+      <button data-cmd="agrandir" id="agrandir" title="Agrandir" aria-label="Agrandir">
+        <svg viewBox="0 0 12 12"><rect x="1.5" y="1.5" width="9" height="9"/></svg></button>
+      <button data-cmd="quitter" id="quitter" title="Fermer la fenêtre" aria-label="Fermer la fenêtre">
+        <svg viewBox="0 0 12 12"><path d="M1.5 1.5l9 9M10.5 1.5l-9 9"/></svg></button>
+    </div>
+  </div>
+  <div id="bordure"></div>
+  <div id="outils">
   <button class="bouton" data-cmd="retour" title="Précédent" aria-label="Précédent">
     <svg viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button>
   <button class="bouton" data-cmd="avance" title="Suivant" aria-label="Suivant">
@@ -42,6 +85,7 @@
   <button class="bouton" data-cmd="parametres" id="reglages" title="Paramètres" aria-label="Paramètres">
     <svg viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/>
       <circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg></button>
+  </div>
   <div id="progres"></div>
 <script>
   const champ = document.getElementById("adresse");
@@ -54,8 +98,47 @@
   icone.style.display = "flex";
   icone.innerHTML = ICONES.loupe;
 
-  document.querySelectorAll("button").forEach(b =>
+  document.querySelectorAll("button[data-cmd]").forEach(b =>
     b.addEventListener("click", () => window.ipc.postMessage(b.dataset.cmd)));
+  // Raccourcis actifs quand la barre du navigateur a le focus.
+  document.addEventListener("keydown", e => {
+    if (e.ctrlKey && e.key.toLowerCase() === "t") {
+      e.preventDefault();
+      window.ipc.postMessage("nouvel");
+    }
+  });
+
+  // La zone libre de la rangée sert de barre de titre : glisser, ou double-clic pour agrandir.
+  document.getElementById("rangee").addEventListener("mousedown", e => {
+    if (e.button !== 0 || e.target.closest("button, .onglet")) return;
+    window.ipc.postMessage(e.detail === 2 ? "agrandir" : "glisser");
+  });
+  document.getElementById("bordure").addEventListener("mousedown", e => {
+    if (e.button === 0) window.ipc.postMessage("etirer");
+  });
+
+  function creerOnglet(o) {
+    const element = document.createElement("div");
+    element.className = "onglet" + (o.actif ? " actif" : "") + (o.chargement ? " charge" : "");
+    const titre = document.createElement("button");
+    titre.className = "titre";
+    titre.setAttribute("role", "tab");
+    titre.setAttribute("aria-selected", o.actif);
+    // textContent : un titre de page n'est jamais interprété comme du HTML.
+    titre.textContent = titre.title = o.titre || "Nouvel onglet";
+    titre.addEventListener("click", () => window.ipc.postMessage("activer:" + o.id));
+    const croix = document.createElement("button");
+    croix.className = "croix";
+    croix.title = "Fermer l'onglet";
+    croix.setAttribute("aria-label", "Fermer l'onglet");
+    croix.innerHTML = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+    croix.addEventListener("click", () => window.ipc.postMessage("fermer:" + o.id));
+    element.addEventListener("auxclick", e => {  // clic molette
+      if (e.button === 1) window.ipc.postMessage("fermer:" + o.id);
+    });
+    element.append(titre, croix);
+    return element;
+  }
   document.getElementById("formulaire").addEventListener("submit", e => {
     e.preventDefault();
     window.ipc.postMessage("aller:" + champ.value);
@@ -64,6 +147,18 @@
   champ.addEventListener("focus", () => champ.select());
 
   // Les fonctions suivantes sont appelées par Rust.
+  function fenetreAgrandie(agrandie) {
+    document.body.classList.toggle("agrandie", agrandie);
+    const bouton = document.getElementById("agrandir");
+    bouton.title = agrandie ? "Restaurer" : "Agrandir";
+    bouton.setAttribute("aria-label", bouton.title);
+    bouton.innerHTML = agrandie
+      ? '<svg viewBox="0 0 12 12"><rect x="1.5" y="3.5" width="7" height="7"/><path d="M3.5 3.5v-2h7v7h-2"/></svg>'
+      : '<svg viewBox="0 0 12 12"><rect x="1.5" y="1.5" width="9" height="9"/></svg>';
+  }
+  function afficherOnglets(liste) {
+    document.getElementById("onglets").replaceChildren(...liste.map(creerOnglet));
+  }
   function afficherAdresse(url) {
     icone.innerHTML = url.startsWith("https://") ? ICONES.cadenas
                     : url.startsWith("http://") ? ICONES.alerte : ICONES.loupe;

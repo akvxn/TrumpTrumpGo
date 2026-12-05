@@ -7,7 +7,8 @@ Projet indépendant, sans lien avec DuckDuckGo.
 
 - Barre d'adresse : une adresse s'ouvre directement, tout autre texte est recherché sur DuckDuckGo
 - Précédent, suivant, recharger, accueil
-- Un seul onglet ; les liens « nouvelle fenêtre » s'ouvrent sur place
+- Onglets intégrés à la barre de titre : bouton « + » pour en ouvrir, croix ou clic molette pour fermer ; les liens
+  « nouvelle fenêtre » s'ouvrent dans un nouvel onglet. Fermer le dernier onglet quitte le navigateur
 - Interface moderne, thème clair ou sombre, couleur au choix
 - Paramètres : zoom, page d'accueil, filtre adulte, région des résultats, effacement des données
 
