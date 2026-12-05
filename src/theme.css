@@ -1,0 +1,29 @@
+:root {
+  color-scheme: light;
+  --fond: #f6f6f8; --surface: #ffffff; --texte: #1b1c21; --discret: #6d707c;
+  --bord: #e2e3e9; --survol: rgba(20, 22, 35, .07); --accent: #ee6a2c;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="clair"]) {
+    color-scheme: dark;
+    --fond: #17181d; --surface: #23252c; --texte: #eef0f4; --discret: #979bab;
+    --bord: #32343e; --survol: rgba(255, 255, 255, .09);
+  }
+}
+:root[data-theme="sombre"] {
+  color-scheme: dark;
+  --fond: #17181d; --surface: #23252c; --texte: #eef0f4; --discret: #979bab;
+  --bord: #32343e; --survol: rgba(255, 255, 255, .09);
+}
+:root[data-accent="bleu"] { --accent: #2f7cf6; }
+:root[data-accent="violet"] { --accent: #8b5cf6; }
+:root[data-accent="vert"] { --accent: #1fa971; }
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--fond); color: var(--texte);
+       font: 14px "Segoe UI Variable Text", "Segoe UI", sans-serif; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2;
+      stroke-linecap: round; stroke-linejoin: round; flex: none; }

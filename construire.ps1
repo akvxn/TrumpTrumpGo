@@ -1,4 +1,4 @@
-# Cree l'executable Windows dans dist\Trumptrumpgo.exe
+# Cree l'executable Windows dans dist\TrumpTrumpGo.exe
 Set-Location -LiteralPath $PSScriptRoot
 
 cargo build --release
@@ -9,10 +9,14 @@ if ($LASTEXITCODE -ne 0) {
 
 New-Item -ItemType Directory -Force dist | Out-Null
 try {
-    Copy-Item -LiteralPath "target\release\trumptrumpgo.exe" -Destination "dist\Trumptrumpgo.exe" -Force -ErrorAction Stop
+    # Supprimer d'abord : sinon Windows conserve l'ancienne casse du nom.
+    if (Test-Path -LiteralPath "dist\TrumpTrumpGo.exe") {
+        Remove-Item -LiteralPath "dist\TrumpTrumpGo.exe" -Force -ErrorAction Stop
+    }
+    Copy-Item -LiteralPath "target\release\trumptrumpgo.exe" -Destination "dist\TrumpTrumpGo.exe" -ErrorAction Stop
 } catch {
-    Write-Host "Copie impossible : fermez Trumptrumpgo puis recommencez." -ForegroundColor Red
+    Write-Host "Copie impossible : fermez TrumpTrumpGo puis recommencez." -ForegroundColor Red
     exit 1
 }
 
-Write-Host "Executable cree : $PSScriptRoot\dist\Trumptrumpgo.exe" -ForegroundColor Green
+Write-Host "Executable cree : $PSScriptRoot\dist\TrumpTrumpGo.exe" -ForegroundColor Green

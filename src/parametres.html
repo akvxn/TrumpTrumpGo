@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<style>
+/*STYLE*/
+  main { max-width: 640px; margin: 0 auto; padding: 32px 20px 48px; }
+  header { display: flex; align-items: center; justify-content: space-between; }
+  h1 { margin: 0; font-size: 26px; font-weight: 600; }
+  h2 { margin: 28px 0 8px; font-size: 13px; font-weight: 600; color: var(--discret); }
+  .carte { background: var(--surface); border: 1px solid var(--bord); border-radius: 14px; }
+  .ligne { display: flex; align-items: center; justify-content: space-between; gap: 16px;
+           padding: 14px 16px; }
+  .ligne + .ligne { border-top: 1px solid var(--bord); }
+  .ligne svg { color: var(--accent); }
+  .nom { flex: 1; }
+  .nom small { display: block; color: var(--discret); }
+  select, input[type="text"] { width: 240px; height: 34px; padding: 0 10px; background: var(--fond);
+           border: 1px solid var(--bord); border-radius: 9px; }
+  .bouton { height: 36px; padding: 0 16px; border: 1px solid var(--bord); border-radius: 10px;
+            background: var(--surface); }
+  .bouton:hover { filter: brightness(1.08); }
+  .principal { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .actions { display: flex; align-items: center; gap: 12px; margin-top: 24px; }
+  #etat { color: var(--discret); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Paramètres</h1>
+    <button type="button" class="bouton" id="fermer">Fermer</button>
+  </header>
+
+  <form id="formulaire">
+    <h2>Apparence</h2>
+    <div class="carte">
+      <label class="ligne">
+        <svg viewBox="0 0 24 24"><path d="M20 14A8 8 0 1 1 10 4a7 7 0 0 0 10 10z"/></svg>
+        <span class="nom">Thème</span>
+        <select name="theme">
+          <option value="auto">Comme Windows</option>
+          <option value="clair">Clair</option>
+          <option value="sombre">Sombre</option>
+        </select>
+      </label>
+      <label class="ligne">
+        <svg viewBox="0 0 24 24"><path d="M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z"/></svg>
+        <span class="nom">Couleur</span>
+        <select name="accent">
+          <option value="orange">Orange</option>
+          <option value="bleu">Bleu</option>
+          <option value="violet">Violet</option>
+          <option value="vert">Vert</option>
+        </select>
+      </label>
+      <label class="ligne">
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4M8 11h6M11 8v6"/></svg>
+        <span class="nom">Zoom des pages</span>
+        <select name="zoom">
+          <option value="75">75 %</option>
+          <option value="90">90 %</option>
+          <option value="100">100 %</option>
+          <option value="110">110 %</option>
+          <option value="125">125 %</option>
+          <option value="150">150 %</option>
+        </select>
+      </label>
+    </div>
+
+    <h2>Navigation et recherche</h2>
+    <div class="carte">
+      <label class="ligne">
+        <svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8M5 10v10h14V10"/></svg>
+        <span class="nom">Page d'accueil<small>Vide : DuckDuckGo</small></span>
+        <input type="text" name="page_accueil" placeholder="exemple.fr" spellcheck="false">
+      </label>
+      <label class="ligne">
+        <svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z"/></svg>
+        <span class="nom">Filtre adulte</span>
+        <select name="filtre">
+          <option value="strict">Strict</option>
+          <option value="modere">Modéré</option>
+          <option value="desactive">Désactivé</option>
+        </select>
+      </label>
+      <label class="ligne">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18-3-3-3-15 0-18z"/></svg>
+        <span class="nom">Région des résultats</span>
+        <select name="region">
+          <option value="">Automatique</option>
+          <option value="fr-fr">France</option>
+          <option value="be-fr">Belgique</option>
+          <option value="ch-fr">Suisse</option>
+          <option value="ca-fr">Canada</option>
+          <option value="us-en">États-Unis</option>
+          <option value="uk-en">Royaume-Uni</option>
+        </select>
+      </label>
+    </div>
+
+    <h2>Confidentialité</h2>
+    <div class="carte">
+      <div class="ligne">
+        <svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/></svg>
+        <span class="nom">Données de navigation<small>Cookies, cache et historique</small></span>
+        <button type="button" class="bouton" id="effacer">Effacer</button>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button type="submit" class="bouton principal">Enregistrer</button>
+      <span id="etat" role="status"></span>
+    </div>
+  </form>
+</main>
+<script>
+  const formulaire = document.getElementById("formulaire");
+  const effacer = document.getElementById("effacer");
+  const etat = document.getElementById("etat");
+  const envoyer = message => window.ipc.postMessage(JSON.stringify(message));
+  let confirmation = false;
+
+  formulaire.addEventListener("submit", e => {
+    e.preventDefault();
+    const p = Object.fromEntries(new FormData(formulaire));
+    p.zoom = Number(p.zoom);
+    envoyer({ action: "enregistrer", parametres: p });
+  });
+  document.getElementById("fermer").addEventListener("click", () => envoyer({ action: "fermer" }));
+  document.addEventListener("keydown", e => { if (e.key === "Escape") envoyer({ action: "fermer" }); });
+
+  // Effacer demande un second clic.
+  effacer.addEventListener("click", () => {
+    if (!confirmation) {
+      confirmation = true;
+      effacer.textContent = "Confirmer ?";
+      return;
+    }
+    reinitialiserEffacer();
+    envoyer({ action: "effacer" });
+  });
+  function reinitialiserEffacer() {
+    confirmation = false;
+    effacer.textContent = "Effacer";
+  }
+
+  // Les fonctions suivantes sont appelées par Rust.
+  function appliquer(p) {
+    document.documentElement.dataset.theme = p.theme;
+    document.documentElement.dataset.accent = p.accent;
+  }
+  function remplir(p) {
+    for (const [nom, valeur] of Object.entries(p)) {
+      const champ = formulaire.elements[nom];
+      if (!champ) continue;
+      // Une valeur saisie à la main dans le fichier reste proposée.
+      if (champ.tagName === "SELECT" && ![...champ.options].some(o => o.value === String(valeur)))
+        champ.add(new Option(valeur + " %", valeur));
+      champ.value = valeur;
+    }
+    etat.textContent = "";
+    reinitialiserEffacer();
+  }
+  function confirmerEnregistrement(reussi) {
+    etat.textContent = reussi ? "Paramètres enregistrés." : "Impossible d'enregistrer le fichier.";
+  }
+  function confirmerEffacement() { etat.textContent = "Données de navigation effacées."; }
+  envoyer({ action: "pret" });
+</script>
+</body>
+</html>

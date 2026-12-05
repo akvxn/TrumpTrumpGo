@@ -1,4 +1,4 @@
-# Trumptrumpgo
+# <img src="assets/icone.png" width="32" alt=""> TrumpTrumpGo
 
 Un petit navigateur web open source écrit en Rust, avec **DuckDuckGo** comme moteur de recherche.
 Projet indépendant, sans lien avec DuckDuckGo.
@@ -8,6 +8,11 @@ Projet indépendant, sans lien avec DuckDuckGo.
 - Barre d'adresse : une adresse s'ouvre directement, tout autre texte est recherché sur DuckDuckGo
 - Précédent, suivant, recharger, accueil
 - Un seul onglet ; les liens « nouvelle fenêtre » s'ouvrent sur place
+- Interface moderne, thème clair ou sombre, couleur au choix
+- Paramètres : zoom, page d'accueil, filtre adulte, région des résultats, effacement des données
+
+Les réglages sont enregistrés dans `%APPDATA%\TrumpTrumpGo`, les cookies et le cache dans
+`%LOCALAPPDATA%\TrumpTrumpGo`.
 
 L'affichage des pages est assuré par le moteur du système (WebView2 sous Windows),
 via les bibliothèques [wry](https://github.com/tauri-apps/wry) et [tao](https://github.com/tauri-apps/tao).
@@ -30,7 +35,8 @@ cargo run --release
 powershell -ExecutionPolicy Bypass -File .\construire.ps1
 ```
 
-Le programme est créé dans `dist\Trumptrumpgo.exe` ; un double-clic le lance.
+Le programme est créé dans `dist\TrumpTrumpGo.exe` ; un double-clic le lance.
+L'icône peut être redessinée avec `assets\creer-icone.ps1`.
 L'exécutable n'est pas signé : sur un autre PC, Windows SmartScreen peut afficher un avertissement.
 
 ## Première publication sur GitHub

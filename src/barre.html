@@ -3,28 +3,57 @@
 <head>
 <meta charset="utf-8">
 <style>
-  :root { color-scheme: light dark; }
-  body { margin: 0; height: 100vh; display: flex; align-items: center; gap: 6px; padding: 0 8px;
-         box-sizing: border-box; font: 14px "Segoe UI", sans-serif; background: Canvas; overflow: hidden; }
-  button { width: 34px; height: 32px; border: 0; border-radius: 6px; background: transparent;
-           color: CanvasText; font-size: 17px; cursor: pointer; }
-  button:hover { background: rgba(128, 128, 128, .25); }
-  form { flex: 1; display: flex; }
-  input { flex: 1; height: 32px; padding: 0 14px; border: 1px solid GrayText; border-radius: 16px;
-          background: Field; color: FieldText; font: inherit; }
+/*STYLE*/
+  body { height: 100vh; display: flex; align-items: center; gap: 4px; padding: 0 12px;
+         overflow: hidden; border-bottom: 1px solid var(--bord); user-select: none; }
+  .bouton { width: 36px; height: 36px; flex: none; display: grid; place-items: center; border: 0;
+            border-radius: 10px; background: transparent; transition: background .15s, transform .1s; }
+  .bouton:hover { background: var(--survol); }
+  .bouton:active { transform: scale(.92); }
+  .bouton.actif { background: var(--accent); color: #fff; }
+  form { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; height: 38px;
+         margin: 0 8px; padding: 0 16px; background: var(--surface); border: 1px solid var(--bord);
+         border-radius: 19px; transition: border-color .15s, box-shadow .15s; }
+  form:focus-within { border-color: var(--accent);
+         box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
+  form svg { width: 16px; height: 16px; color: var(--discret); }
+  input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; }
+  input:focus-visible { outline: 0; }
+  #progres { position: absolute; left: 0; bottom: 0; height: 2px; width: 0; opacity: 0;
+             background: var(--accent); }
+  #progres.actif { width: 85%; opacity: 1; transition: width 8s cubic-bezier(.1, .7, .2, 1); }
+  #progres.fini { width: 100%; opacity: 0; transition: width .2s, opacity .4s .2s; }
 </style>
 </head>
 <body>
-  <button data-cmd="retour" title="Précédent">←</button>
-  <button data-cmd="avance" title="Suivant">→</button>
-  <button data-cmd="recharger" title="Recharger">⟳</button>
-  <button data-cmd="accueil" title="Accueil">⌂</button>
+  <button class="bouton" data-cmd="retour" title="Précédent" aria-label="Précédent">
+    <svg viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button>
+  <button class="bouton" data-cmd="avance" title="Suivant" aria-label="Suivant">
+    <svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+  <button class="bouton" data-cmd="recharger" title="Recharger" aria-label="Recharger">
+    <svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 4v7h-7"/></svg></button>
+  <button class="bouton" data-cmd="accueil" title="Accueil" aria-label="Accueil">
+    <svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10"/></svg></button>
   <form id="formulaire">
-    <input id="adresse" spellcheck="false" autocomplete="off"
+    <span id="icone"></span>
+    <input id="adresse" spellcheck="false" autocomplete="off" aria-label="Adresse ou recherche"
            placeholder="Rechercher avec DuckDuckGo ou saisir une adresse">
   </form>
+  <button class="bouton" data-cmd="parametres" id="reglages" title="Paramètres" aria-label="Paramètres">
+    <svg viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/>
+      <circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg></button>
+  <div id="progres"></div>
 <script>
   const champ = document.getElementById("adresse");
+  const ICONES = {
+    loupe: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>',
+    cadenas: '<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',
+    alerte: '<svg viewBox="0 0 24 24"><path d="M12 3l10 18H2zM12 10v5M12 18v.01"/></svg>'
+  };
+  const icone = document.getElementById("icone");
+  icone.style.display = "flex";
+  icone.innerHTML = ICONES.loupe;
+
   document.querySelectorAll("button").forEach(b =>
     b.addEventListener("click", () => window.ipc.postMessage(b.dataset.cmd)));
   document.getElementById("formulaire").addEventListener("submit", e => {
@@ -33,10 +62,29 @@
     champ.blur();
   });
   champ.addEventListener("focus", () => champ.select());
-  // Appelée par Rust quand la page change ; ne coupe pas une saisie en cours.
+
+  // Les fonctions suivantes sont appelées par Rust.
   function afficherAdresse(url) {
-    if (document.activeElement !== champ) champ.value = url;
+    icone.innerHTML = url.startsWith("https://") ? ICONES.cadenas
+                    : url.startsWith("http://") ? ICONES.alerte : ICONES.loupe;
+    icone.title = url.startsWith("https://") ? "Connexion chiffrée"
+                : url.startsWith("http://") ? "Connexion non chiffrée" : "";
+    if (document.activeElement !== champ) champ.value = url;  // ne coupe pas une saisie
   }
+  function chargement(enCours) {
+    const barre = document.getElementById("progres");
+    barre.className = "";
+    void barre.offsetWidth;  // relance l'animation
+    barre.className = enCours ? "actif" : "fini";
+  }
+  function reglagesOuverts(ouverts) {
+    document.getElementById("reglages").classList.toggle("actif", ouverts);
+  }
+  function appliquer(p) {
+    document.documentElement.dataset.theme = p.theme;
+    document.documentElement.dataset.accent = p.accent;
+  }
+  window.ipc.postMessage("pret");
 </script>
 </body>
 </html>
