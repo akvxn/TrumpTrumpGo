@@ -1,0 +1,52 @@
+/* TrumpTrumpGo : pages internes (nouvel onglet, réglages, À propos...). Police Inter, minimaliste. */
+@-moz-document url-prefix("about:") {
+  @font-face {
+    font-family: "InterTTG";
+    src: url("chrome://browser/content/fonts/InterVariable.woff2") format("woff2");
+    font-weight: 100 900;
+  }
+  :root {
+    --ttg-accent: #ee6a2c;
+    --in-content-page-background: #f6f6f8 !important;
+    --in-content-box-background: #ffffff !important;
+    --in-content-box-border-color: rgba(20, 22, 35, .09) !important;
+    --in-content-border-color: rgba(20, 22, 35, .12) !important;
+    --in-content-accent-color: var(--ttg-accent) !important;
+    --in-content-primary-button-background: var(--ttg-accent) !important;
+    --in-content-primary-button-background-hover: #d85a1f !important;
+    --in-content-primary-button-background-active: #c04f1a !important;
+    --in-content-primary-button-text-color: #ffffff !important;
+    --in-content-primary-button-text-color-hover: #ffffff !important;
+    --in-content-link-color: var(--ttg-accent) !important;
+    --in-content-link-color-hover: #d85a1f !important;
+    --in-content-focus-outline-color: var(--ttg-accent) !important;
+    --focus-outline-color: var(--ttg-accent) !important;
+    --in-content-button-border-radius: 999px !important;
+    --in-content-box-border-radius: 16px !important;
+    --newtab-background-color: #f6f6f8 !important;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --in-content-page-background: #131418 !important;
+      --in-content-box-background: #1d1f25 !important;
+      --in-content-box-border-color: rgba(255, 255, 255, .09) !important;
+      --in-content-border-color: rgba(255, 255, 255, .12) !important;
+      --newtab-background-color: #131418 !important;
+    }
+  }
+  @media (prefers-color-scheme: dark) and (prefers-reduced-transparency: reduce) {
+    :root {
+      --in-content-page-background: #000000 !important;
+      --in-content-box-background: #0d0d0f !important;
+      --in-content-box-border-color: rgba(255, 255, 255, .10) !important;
+      --newtab-background-color: #000000 !important;
+    }
+  }
+  * { font-family: "InterTTG", "Segoe UI Variable Text", "Segoe UI", sans-serif !important; }
+  body, html { letter-spacing: -.005em; }
+  button, select, input[type="text"], input[type="search"], input[type="url"], textarea { border-radius: 999px !important; }
+  textarea { border-radius: 14px !important; }
+  moz-card, .card, .category, groupbox, .subcategory { border-radius: 16px !important; }
+  .category { border-radius: 12px !important; }
+  h1, h2, .header-name { font-weight: 650; letter-spacing: -.02em; }
+}

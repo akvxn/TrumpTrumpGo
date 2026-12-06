@@ -35,6 +35,16 @@ pub const REGLAGES: &[(&str, &str)] = &[
     ("browser.startup.homepage", "\"https://duckduckgo.com/\""),
     ("browser.shell.checkDefaultBrowser", "false"),
     ("browser.aboutwelcome.enabled", "false"),
+    ("browser.startup.upgradeDialog.enabled", "false"),
+    ("browser.startup.firstrunSkipsHomepage", "true"),
+    ("startup.homepage_override_url", "\"\""),
+    ("app.normandy.enabled", "false"),
+    ("messaging-system.rsexperimentloader.enabled", "false"),
+    ("browser.newtabpage.activity-stream.asrouter.providers.cfr", "\"\""),
+    ("browser.vpn_promo.enabled", "false"),
+    ("termsofuse.bypassNotification", "true"),
+    ("browser.preonboarding.enabled", "false"),
+    ("trailhead.firstrun.didSeeAboutWelcome", "true"),
     ("startup.homepage_welcome_url", "\"\""),
     ("startup.homepage_welcome_url.additional", "\"\""),
     ("browser.startup.homepage_override.mstone", "\"ignore\""),
@@ -73,15 +83,17 @@ pub fn trouver_firefox() -> Option<PathBuf> {
 
 /// Style de l'interface (onglets, barre d'adresse) appliqué à Firefox.
 pub const STYLE: &str = include_str!("firefox.css");
+pub const STYLE_CONTENU: &str = include_str!("firefox-contenu.css");
 
 pub fn preparer_profil(profil: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(profil.join("chrome"))?;
     std::fs::write(profil.join("chrome").join("userChrome.css"), STYLE)?;
+    std::fs::write(profil.join("chrome").join("userContent.css"), STYLE_CONTENU)?;
     std::fs::write(profil.join("user.js"), contenu_user_js())
 }
 
 /// Change quand la façon de renommer le moteur change : force une nouvelle copie.
-const REVISION_MARQUE: &str = "2";
+const REVISION_MARQUE: &str = "5";
 const NOM_MOTEUR: &str = "TrumpTrumpGo-moteur.exe";
 const MARQUE: &str = "TrumpTrumpGo";
 /// Fichiers de la copie qui permettraient au moteur de se modifier ou de se déclarer navigateur par défaut.
@@ -115,7 +127,7 @@ fn copier_dossier(source: &Path, cible: &Path) -> std::io::Result<()> {
 }
 
 /// Réécrit `omni.ja` en changeant les fichiers de marque (nom affiché dans les fenêtres et les menus).
-fn renommer_omni(omni: &Path) -> Result<(), String> {
+fn renommer_omni(omni: &Path, avec_police: bool) -> Result<(), String> {
     // omni.ja a une disposition particulière que .NET lit sans problème (PowerShell est présent sur Windows).
     const SCRIPT: &str = r##"
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
@@ -148,20 +160,33 @@ foreach ($e in @($z.Entries | Where-Object { $_.FullName -match $motif -and $_.F
   }
   $e.Delete()
   $w = ($z.CreateEntry($nom)).Open(); $w.Write($octets, 0, $octets.Length); $w.Close()
+}$police = [IO.File]::ReadAllBytes($env:TTG_POLICE)
+if ($env:TTG_AVEC_POLICE -eq '1') { $s = ($z.CreateEntry('chrome/browser/content/browser/fonts/InterVariable.woff2')).Open(); $s.Write($police, 0, $police.Length); $s.Close() }
+$utf8 = New-Object Text.UTF8Encoding($false)
+foreach ($e in @($z.Entries | Where-Object { $_.FullName -match '(localization|locale)/(fr|en-US)/.*\.(ftl|properties|dtd)$' })) {
+  $r = New-Object IO.StreamReader($e.Open()); $texte = $r.ReadToEnd(); $r.Close()
+  if ($texte -notmatch 'Firefox') { continue }
+  $nom = $e.FullName; $e.Delete()
+  $w = New-Object IO.StreamWriter(($z.CreateEntry($nom)).Open(), $utf8); $w.Write($texte.Replace('Firefox', $env:TTG_MARQUE)); $w.Close()
 }$z.Dispose()
 "##;
     let icone = omni.with_extension("logo.png");
     std::fs::write(&icone, include_bytes!("../assets/icone.png")).map_err(|e| format!("Rebrand impossible : {e}"))?;
+    let police = omni.with_extension("police.woff2");
+    std::fs::write(&police, include_bytes!("../assets/police/InterVariable.woff2")).map_err(|e| format!("Rebrand impossible : {e}"))?;
     let mut commande = Command::new("powershell.exe");
     commande
         .args(["-NoProfile", "-NonInteractive", "-Command", SCRIPT])
         .env("TTG_OMNI", omni)
         .env("TTG_MARQUE", MARQUE)
-        .env("TTG_ICONE", &icone);
+        .env("TTG_ICONE", &icone)
+        .env("TTG_POLICE", &police)
+        .env("TTG_AVEC_POLICE", if avec_police { "1" } else { "0" });
     #[cfg(windows)]
     std::os::windows::process::CommandExt::creation_flags(&mut commande, 0x0800_0000); // sans fenêtre
     let sortie = commande.output().map_err(|e| format!("Rebrand impossible : {e}"));
     let _ = std::fs::remove_file(&icone);
+    let _ = std::fs::remove_file(&police);
     let sortie = sortie?;
     if sortie.status.success() {
         Ok(())
@@ -169,6 +194,18 @@ foreach ($e in @($z.Entries | Where-Object { $_.FullName -match $motif -and $_.F
         Err(format!("Rebrand impossible : {}", String::from_utf8_lossy(&sortie.stderr)))
     }
 }
+/// Active le script de démarrage qui ajoute les thèmes Clair / Sombre / Noir et leur bouton.
+fn installer_themes(moteur: &Path) -> std::io::Result<()> {
+    let prefs = moteur.join("defaults").join("pref");
+    std::fs::create_dir_all(&prefs)?;
+    std::fs::write(
+        prefs.join("autoconfig.js"),
+        "pref(\"general.config.filename\", \"ttg.cfg\");\npref(\"general.config.obscure_value\", 0);\npref(\"general.config.sandbox_enabled\", false);\n",
+    )?;
+    // La première ligne d'un fichier .cfg est ignorée par Firefox.
+    std::fs::write(moteur.join("ttg.cfg"), format!("// TrumpTrumpGo\n{}", include_str!("autoconfig.js")))
+}
+
 /// Prépare (une seule fois par version de Firefox) une copie privée du moteur sous le nom TrumpTrumpGo.
 fn installer_moteur(moteur: &Path, profil: &Path) -> Result<PathBuf, String> {
     let source = trouver_firefox()
@@ -184,7 +221,9 @@ fn installer_moteur(moteur: &Path, profil: &Path) -> Result<PathBuf, String> {
     let echec = |e: std::io::Error| format!("Copie du moteur impossible : {e}");
     copier_dossier(&source, moteur).map_err(echec)?;
     std::fs::rename(moteur.join("firefox.exe"), &exe).map_err(echec)?;
-    renommer_omni(&moteur.join("browser").join("omni.ja"))?;
+    renommer_omni(&moteur.join("browser").join("omni.ja"), true)?;
+    renommer_omni(&moteur.join("omni.ja"), false)?;
+    installer_themes(moteur).map_err(echec)?;
     crate::ressources::copier_identite(&exe)?;
     // Le cache de démarrage contient l'ancienne interface.
     let _ = std::fs::remove_dir_all(profil.join("startupCache"));

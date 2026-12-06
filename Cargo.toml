@@ -1,6 +1,6 @@
 [package]
 name = "trumptrumpgo"
-version = "0.5.3"
+version = "0.6.0"
 edition = "2021"
 description = "Un petit navigateur web en Rust avec DuckDuckGo comme moteur de recherche"
 license = "MIT"

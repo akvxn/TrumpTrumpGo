@@ -1,75 +1,134 @@
-/* Interface TrumpTrumpGo pour Firefox : onglets arrondis, barre épurée, accent orange. */
-@namespace url("http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul");
+/* TrumpTrumpGo : interface minimaliste, police Inter, accent orange. Appliquée à la fenêtre du navigateur. */
 
-:root {
-  --ttg-fond: #f6f6f8; --ttg-surface: #ffffff; --ttg-texte: #1b1c21; --ttg-discret: #6d707c;
-  --ttg-bord: #e2e3e9; --ttg-survol: rgba(20, 22, 35, .07); --ttg-accent: #ee6a2c;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --ttg-fond: #17181d; --ttg-surface: #23252c; --ttg-texte: #eef0f4; --ttg-discret: #979bab;
-    --ttg-bord: #32343e; --ttg-survol: rgba(255, 255, 255, .09);
-  }
+
+@font-face {
+  font-family: "InterTTG";
+  src: url("chrome://browser/content/fonts/InterVariable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: block;
 }
 
+/* Trois thèmes : sombre (défaut), clair, noir. L'attribut ttg-theme est posé par le bouton de la barre d'outils. */
+:root, :root[ttg-theme="sombre"] {
+  --ttg-fond: #131418; --ttg-surface: #22242b; --ttg-champ: #1d1f25;
+  --ttg-texte: #f0f1f5; --ttg-discret: #9a9eb0;
+  --ttg-bord: rgba(255, 255, 255, .09); --ttg-survol: rgba(255, 255, 255, .08);
+  --ttg-accent: #ee6a2c;
+  --ttg-ombre: 0 1px 2px rgba(0, 0, 0, .4), 0 0 0 1px rgba(255, 255, 255, .06);
+  --ttg-ombre-flottante: 0 12px 40px rgba(0, 0, 0, .55), 0 0 0 1px rgba(255, 255, 255, .08);
+}
+:root[ttg-theme="clair"] {
+  --ttg-fond: #f4f4f6; --ttg-surface: #ffffff; --ttg-champ: #e9e9ee;
+  --ttg-texte: #15161a; --ttg-discret: #6b6e7b;
+  --ttg-bord: rgba(20, 22, 35, .09); --ttg-survol: rgba(20, 22, 35, .07);
+  --ttg-ombre: 0 1px 2px rgba(15, 17, 30, .08), 0 0 0 1px rgba(15, 17, 30, .05);
+  --ttg-ombre-flottante: 0 12px 40px rgba(15, 17, 30, .16), 0 0 0 1px rgba(15, 17, 30, .06);
+}
+:root[ttg-theme="noir"] {
+  --ttg-fond: #000000; --ttg-surface: #121214; --ttg-champ: #0c0c0e;
+  --ttg-texte: #f2f2f5; --ttg-discret: #8d90a0;
+  --ttg-bord: rgba(255, 255, 255, .10); --ttg-survol: rgba(255, 255, 255, .09);
+  --ttg-ombre: 0 0 0 1px rgba(255, 255, 255, .09);
+  --ttg-ombre-flottante: 0 12px 40px rgba(0, 0, 0, .8), 0 0 0 1px rgba(255, 255, 255, .12);
+}
+* { font-family: "InterTTG", "Segoe UI Variable Text", "Segoe UI", sans-serif !important; }
+
 :root {
-  --toolbar-bgcolor: var(--ttg-surface) !important;
+  --toolbar-bgcolor: var(--ttg-fond) !important;
   --toolbar-color: var(--ttg-texte) !important;
+  --toolbar-field-background-color: var(--ttg-champ) !important;
+  --toolbar-field-color: var(--ttg-texte) !important;
+  --toolbar-field-focus-background-color: var(--ttg-surface) !important;
+  --toolbar-field-focus-color: var(--ttg-texte) !important;
+  --toolbar-field-border-color: transparent !important;
   --lwt-accent-color: var(--ttg-fond) !important;
   --lwt-text-color: var(--ttg-texte) !important;
-  --toolbarbutton-hover-background: var(--ttg-survol) !important;
-  --toolbarbutton-active-background: var(--ttg-survol) !important;
-  --toolbarbutton-border-radius: 10px !important;
-  --focus-outline-color: var(--ttg-accent) !important;
   --tab-selected-bgcolor: var(--ttg-surface) !important;
   --tab-selected-textcolor: var(--ttg-texte) !important;
-  --urlbar-box-bgcolor: var(--ttg-fond) !important;
+  --toolbarbutton-hover-background: var(--ttg-survol) !important;
+  --toolbarbutton-active-background: var(--ttg-bord) !important;
+  --toolbarbutton-border-radius: 999px !important;
+  --toolbarbutton-inner-padding: 8px !important;
+  --focus-outline-color: var(--ttg-accent) !important;
+  --urlbar-box-bgcolor: var(--ttg-champ) !important;
   --urlbar-box-hover-bgcolor: var(--ttg-survol) !important;
   --urlbar-box-focus-bgcolor: var(--ttg-surface) !important;
   --urlbar-box-text-color: var(--ttg-texte) !important;
+  --arrowpanel-background: var(--ttg-surface) !important;
+  --arrowpanel-color: var(--ttg-texte) !important;
+  --arrowpanel-border-color: transparent !important;
+  --arrowpanel-border-radius: 16px !important;
+  --panel-border-radius: 16px !important;
+  --panel-shadow-margin: 14px !important;
+  --menuitem-border-radius: 10px !important;
+  --arrowpanel-menuitem-border-radius: 10px !important;
 }
 
-/* Bandeau des onglets, dans la barre de titre */
-#TabsToolbar { background: var(--ttg-fond) !important; }
-#nav-bar {
-  background: var(--ttg-surface) !important;
-  box-shadow: none !important;
-  border-top: 1px solid var(--ttg-bord) !important;
-  border-bottom: 1px solid var(--ttg-bord) !important;
-  padding-block: 6px !important;
-}
+/* Une seule surface continue : onglets et barre d'outils sur le même fond, sans traits */
+#navigator-toolbox { background: var(--ttg-fond) !important; border: 0 !important; box-shadow: none !important; }
+#TabsToolbar, #nav-bar, #toolbar-menubar { background: var(--ttg-fond) !important; box-shadow: none !important; border: 0 !important; }
+#nav-bar { padding: 2px 8px 8px !important; }
+#navigator-toolbox::after, #nav-bar::before, #tabbrowser-tabs::after { display: none !important; }
+#navigator-toolbox-background { appearance: none !important; background: var(--ttg-fond) !important; }
+:root, #navigator-toolbox, #TabsToolbar, #nav-bar, #titlebar { background-image: none !important; }
+:root { --lwt-header-image: none !important; --lwt-additional-images: none !important; }
+
+/* Onglets : pastilles */
+#tabbrowser-tabs { --tab-min-height: 34px !important; }
 .tabbrowser-tab { padding-inline: 2px !important; }
 .tab-background {
-  border-radius: 10px !important;
-  margin-block: 4px !important;
+  border-radius: 999px !important;
+  margin-block: 3px !important;
+  border: 0 !important;
   box-shadow: none !important;
-  border: 1px solid transparent !important;
+  background: transparent !important;
+  transition: background-color .15s ease, box-shadow .15s ease;
 }
 .tabbrowser-tab:hover:not([selected]) .tab-background { background: var(--ttg-survol) !important; }
-.tabbrowser-tab[selected] .tab-background {
-  background: var(--ttg-surface) !important;
-  border-color: var(--ttg-bord) !important;
-}
-.tab-label { font-weight: 500; }
-.tab-close-button { border-radius: 8px !important; }
-#tabs-newtab-button, #new-tab-button { border-radius: 10px !important; }
-
-/* Barre d'adresse arrondie, ligne de chargement en orange */
-#urlbar-background {
-  border-radius: 20px !important;
-  border: 1px solid var(--ttg-bord) !important;
-  box-shadow: none !important;
-}
-#urlbar[focused] > #urlbar-background {
-  border-color: var(--ttg-accent) !important;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ttg-accent) 30%, transparent) !important;
-}
-#urlbar { --urlbar-height: 36px !important; }
+.tabbrowser-tab[selected] .tab-background { background: var(--ttg-surface) !important; box-shadow: var(--ttg-ombre) !important; }
+.tab-content { padding-inline: 14px 8px !important; }
+.tab-label { font-weight: 500; font-size: 13px; letter-spacing: -.005em; }
+.tabbrowser-tab:not([selected]) .tab-label { color: var(--ttg-discret) !important; }
+.tab-close-button { border-radius: 999px !important; opacity: 0; transition: opacity .12s; }
+.tabbrowser-tab:hover .tab-close-button, .tabbrowser-tab[selected] .tab-close-button { opacity: .7; }
+.tab-close-button:hover { opacity: 1 !important; background: var(--ttg-survol) !important; }
 .tab-throbber[busy], .tab-throbber[progress] { color: var(--ttg-accent) !important; }
-#tab-loading-burst, .tab-progress-container { accent-color: var(--ttg-accent); }
-.tab-progress-container { color: var(--ttg-accent) !important; }
+.tab-progress-container, #tab-loading-burst { color: var(--ttg-accent) !important; accent-color: var(--ttg-accent); }
+#tabs-newtab-button, #new-tab-button { border-radius: 999px !important; }
+.tabbrowser-tab::after, .tabbrowser-tab::before { display: none !important; }
 
-/* On enlève ce qui n'existait pas dans TrumpTrumpGo */
-#firefox-view-button, #sidebar-button, #pocket-button, #fxa-toolbar-menu-button,
-#alltabs-button, #ml-suggested-tab-group-button, #unified-extensions-button,
-#personal-bookmarks, #PersonalToolbar { display: none !important; }
+/* Barre d'adresse : pilule sans bordure */
+#urlbar { --urlbar-height: 38px !important; --urlbar-toolbar-height: 46px !important; }
+#urlbar-background {
+  border-radius: 999px !important;
+  border: 0 !important;
+  background: var(--ttg-champ) !important;
+  box-shadow: none !important;
+  transition: background-color .15s ease, box-shadow .15s ease;
+}
+#urlbar:hover:not([focused]) > #urlbar-background { background: var(--ttg-survol) !important; }
+#urlbar[focused] > #urlbar-background, #urlbar[open] > #urlbar-background {
+  background: var(--ttg-surface) !important;
+  box-shadow: var(--ttg-ombre), 0 0 0 3px color-mix(in srgb, var(--ttg-accent) 28%, transparent) !important;
+}
+#urlbar-input { font-size: 14px !important; font-weight: 400; }
+#urlbar-input::placeholder { color: var(--ttg-discret) !important; }
+#urlbar[open] > .urlbarView, .urlbarView { border-radius: 0 0 22px 22px; }
+.urlbarView-row { border-radius: 12px !important; }
+.urlbarView-row[selected] { background: color-mix(in srgb, var(--ttg-accent) 14%, transparent) !important; }
+
+/* Panneaux et menus : coins doux, ombre large, pas de bordure */
+panel, menupopup, .panel-arrowcontent, .menupopup-arrowscrollbox { --panel-border-color: transparent !important; }
+menupopup, panel[type="arrow"] > .panel-arrowcontainer > .panel-arrowcontent { border-radius: 16px !important; box-shadow: var(--ttg-ombre-flottante) !important; }
+menuitem, menu, .subviewbutton { border-radius: 10px !important; }
+
+/* On enlève ce qui encombre : il reste adresse, onglets et quelques boutons */
+#firefox-view-button, #sidebar-button, #pocket-button, #fxa-toolbar-menu-button, #alltabs-button,
+#ml-suggested-tab-group-button, #unified-extensions-button, #personal-bookmarks, #PersonalToolbar,
+#home-button, #reader-mode-button, #pageActionButton, #identity-box .identity-box-button label,
+#tracking-protection-icon-container, #urlbar-zoom-button, #translations-button, #save-to-pocket-button,
+#library-button, #stop-reload-button + #customizable-toolbar-separator, #firefox-view-button { display: none !important; }
+#ttg-theme { list-style-image: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2716%27 height=%2716%27 viewBox=%270 0 16 16%27%3E%3Cpath fill=%27context-fill%27 d=%27M8 1a7 7 0 1 0 7 7 5 5 0 0 1-7-7z%27/%3E%3C/svg%3E"); -moz-context-properties: fill; fill: currentColor; }
+#ipprotection-button, toolbarbutton[id*="vpn" i] { display: none !important; }
+toolbarbutton .toolbarbutton-icon { opacity: .75; }
+toolbarbutton:hover .toolbarbutton-icon { opacity: 1; }
