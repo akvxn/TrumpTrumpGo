@@ -34,6 +34,14 @@ pub const REGLAGES: &[(&str, &str)] = &[
     ("browser.newtabpage.enabled", "false"),
     ("browser.startup.homepage", "\"https://duckduckgo.com/\""),
     ("browser.shell.checkDefaultBrowser", "false"),
+    ("browser.aboutwelcome.enabled", "false"),
+    ("startup.homepage_welcome_url", "\"\""),
+    ("startup.homepage_welcome_url.additional", "\"\""),
+    ("browser.startup.homepage_override.mstone", "\"ignore\""),
+    ("app.update.auto", "false"),
+    ("app.update.enabled", "false"),
+    ("app.update.service.enabled", "false"),
+    ("browser.shell.skipDefaultBrowserCheckOnFirstRun", "true"),
     // --- Confidentialite : pas de telemetrie, pas de contenu sponsorise ---
     ("datareporting.healthreport.uploadEnabled", "false"),
     ("datareporting.policy.dataSubmissionEnabled", "false"),
@@ -72,16 +80,194 @@ pub fn preparer_profil(profil: &Path) -> std::io::Result<()> {
     std::fs::write(profil.join("user.js"), contenu_user_js())
 }
 
-pub fn lancer(profil: &Path) -> Result<(), String> {
-    let firefox = trouver_firefox().ok_or("Firefox est introuvable. Installe-le depuis mozilla.org.")?;
-    preparer_profil(profil).map_err(|e| format!("Profil impossible a preparer : {e}"))?;
-    Command::new(firefox)
+/// Change quand la façon de renommer le moteur change : force une nouvelle copie.
+const REVISION_MARQUE: &str = "1";
+const NOM_MOTEUR: &str = "TrumpTrumpGo-moteur.exe";
+const MARQUE: &str = "TrumpTrumpGo";
+/// Fichiers de la copie qui permettraient au moteur de se modifier ou de se déclarer navigateur par défaut.
+const A_ECARTER: &[&str] = &[
+    "maintenanceservice.exe", "maintenanceservice_installer.exe", "default-browser-agent.exe",
+    "updater.exe", "uninstall", "install.log", "installation_telemetry.json", "firefox.exe.sig",
+];
+
+fn version_firefox(dossier: &Path) -> Option<String> {
+    let texte = std::fs::read_to_string(dossier.join("application.ini")).ok()?;
+    texte.lines().find_map(|ligne| ligne.strip_prefix("Version=").map(|v| v.trim().to_string()))
+}
+
+fn copier_dossier(source: &Path, cible: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(cible)?;
+    for entree in std::fs::read_dir(source)? {
+        let entree = entree?;
+        let nom = entree.file_name();
+        if A_ECARTER.iter().any(|a| nom.to_string_lossy().eq_ignore_ascii_case(a)) {
+            continue;
+        }
+        let destination = cible.join(&nom);
+        if entree.file_type()?.is_dir() {
+            copier_dossier(&entree.path(), &destination)?;
+        } else {
+            std::fs::copy(entree.path(), destination)?;
+        }
+    }
+    Ok(())
+}
+
+/// Réécrit `omni.ja` en changeant les fichiers de marque (nom affiché dans les fenêtres et les menus).
+fn renommer_omni(omni: &Path) -> Result<(), String> {
+    // omni.ja a une disposition particulière que .NET lit sans problème (PowerShell est présent sur Windows).
+    const SCRIPT: &str = r#"
+Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+$z = [IO.Compression.ZipFile]::Open($env:TTG_OMNI, 'Update')
+foreach ($e in @($z.Entries | Where-Object { $_.FullName -match 'branding/brand\.(ftl|properties)$' })) {
+  $nom = $e.FullName
+  $r = New-Object IO.StreamReader($e.Open()); $texte = $r.ReadToEnd(); $r.Close()
+  $e.Delete()
+  $w = New-Object IO.StreamWriter(($z.CreateEntry($nom)).Open(), (New-Object Text.UTF8Encoding($false)))
+  $w.Write(($texte -replace 'Mozilla Firefox', $env:TTG_MARQUE -replace 'Firefox', $env:TTG_MARQUE)); $w.Close()
+}
+$z.Dispose()
+"#;
+    let mut commande = Command::new("powershell.exe");
+    commande
+        .args(["-NoProfile", "-NonInteractive", "-Command", SCRIPT])
+        .env("TTG_OMNI", omni)
+        .env("TTG_MARQUE", MARQUE);
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(&mut commande, 0x0800_0000); // sans fenêtre
+    let sortie = commande.output().map_err(|e| format!("Rebrand impossible : {e}"))?;
+    if sortie.status.success() {
+        Ok(())
+    } else {
+        Err(format!("Rebrand impossible : {}", String::from_utf8_lossy(&sortie.stderr)))
+    }
+}
+/// Prépare (une seule fois par version de Firefox) une copie privée du moteur sous le nom TrumpTrumpGo.
+fn installer_moteur(moteur: &Path, profil: &Path) -> Result<PathBuf, String> {
+    let source = trouver_firefox()
+        .and_then(|exe| exe.parent().map(Path::to_path_buf))
+        .ok_or("Firefox est introuvable. Installe-le depuis mozilla.org.")?;
+    let version = format!("{}|{REVISION_MARQUE}", version_firefox(&source).unwrap_or_default());
+    let marqueur = moteur.join(".ttg-version");
+    let exe = moteur.join(NOM_MOTEUR);
+    if exe.is_file() && std::fs::read_to_string(&marqueur).ok().as_deref() == Some(version.as_str()) {
+        return Ok(exe);
+    }
+    let _ = std::fs::remove_dir_all(moteur);
+    let echec = |e: std::io::Error| format!("Copie du moteur impossible : {e}");
+    copier_dossier(&source, moteur).map_err(echec)?;
+    std::fs::rename(moteur.join("firefox.exe"), &exe).map_err(echec)?;
+    renommer_omni(&moteur.join("browser").join("omni.ja"))?;
+    // Le cache de démarrage contient l'ancienne interface.
+    let _ = std::fs::remove_dir_all(profil.join("startupCache"));
+    std::fs::write(&marqueur, version).map_err(echec)?;
+    Ok(exe)
+}
+
+#[cfg(windows)]
+mod fenetres {
+    use windows_sys::Win32::Foundation::{BOOL, HWND, LPARAM};
+    use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, GetSystemMetrics, GetWindowThreadProcessId, LoadImageW, MessageBoxW, SendMessageW,
+        ICON_BIG, ICON_SMALL, IMAGE_ICON, MB_ICONERROR, MB_OK, SM_CXICON, SM_CXSMICON, WM_SETICON,
+    };
+
+    struct Contexte { pids: Vec<u32>, grande: isize, petite: isize }
+
+    unsafe extern "system" fn appliquer(fenetre: HWND, parametre: LPARAM) -> BOOL {
+        let contexte = &*(parametre as *const Contexte);
+        let mut pid = 0;
+        GetWindowThreadProcessId(fenetre, &mut pid);
+        if contexte.pids.contains(&pid) {
+            SendMessageW(fenetre, WM_SETICON, ICON_BIG as usize, contexte.grande);
+            SendMessageW(fenetre, WM_SETICON, ICON_SMALL as usize, contexte.petite);
+        }
+        1
+    }
+
+    /// Met l'icône TrumpTrumpGo (celle de cet exécutable) sur les fenêtres du moteur.
+    pub fn mettre_icone(pids: Vec<u32>) {
+        unsafe {
+            let module = GetModuleHandleW(std::ptr::null());
+            let charger = |taille: i32| LoadImageW(module, 1 as *const u16, IMAGE_ICON, taille, taille, 0) as isize;
+            let contexte = Contexte {
+                pids,
+                grande: charger(GetSystemMetrics(SM_CXICON)),
+                petite: charger(GetSystemMetrics(SM_CXSMICON)),
+            };
+            if contexte.grande != 0 {
+                EnumWindows(Some(appliquer), &contexte as *const Contexte as LPARAM);
+            }
+        }
+    }
+
+    /// Numéros des processus dont l'exécutable porte ce nom.
+    pub fn pids_moteur(nom: &str) -> Vec<u32> {
+        use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+            CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
+        };
+        let mut pids = Vec::new();
+        unsafe {
+            let instantane = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+            let mut entree: PROCESSENTRY32W = std::mem::zeroed();
+            entree.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+            let mut suite = Process32FirstW(instantane, &mut entree);
+            while suite != 0 {
+                let longueur = entree.szExeFile.iter().position(|&c| c == 0).unwrap_or(0);
+                if String::from_utf16_lossy(&entree.szExeFile[..longueur]).eq_ignore_ascii_case(nom) {
+                    pids.push(entree.th32ProcessID);
+                }
+                suite = Process32NextW(instantane, &mut entree);
+            }
+            windows_sys::Win32::Foundation::CloseHandle(instantane);
+        }
+        pids
+    }
+
+    pub fn erreur(message: &str) {
+        let texte: Vec<u16> = message.encode_utf16().chain(Some(0)).collect();
+        let titre: Vec<u16> = "TrumpTrumpGo".encode_utf16().chain(Some(0)).collect();
+        unsafe { MessageBoxW(std::ptr::null_mut(), texte.as_ptr(), titre.as_ptr(), MB_OK | MB_ICONERROR) };
+    }
+}
+
+/// Lance le moteur et reste en veille légère pour lui garder l'icône TrumpTrumpGo.
+pub fn lancer(racine: &Path) -> Result<(), String> {
+    let resultat = demarrer(racine);
+    if let Err(message) = &resultat {
+        let _ = std::fs::write(racine.join("erreur.txt"), message);
+        #[cfg(windows)]
+        fenetres::erreur(message);
+    }
+    resultat
+}
+
+fn demarrer(racine: &Path) -> Result<(), String> {
+    let profil = racine.join("ProfilFirefox");
+    let exe = installer_moteur(&racine.join("Moteur"), &profil)?;
+    preparer_profil(&profil).map_err(|e| format!("Profil impossible a preparer : {e}"))?;
+    Command::new(exe)
         .arg("-no-remote")
         .arg("-profile")
-        .arg(profil)
+        .arg(&profil)
         .spawn()
         .map_err(|e| format!("Lancement impossible : {e}"))?;
-    Ok(())
+    // Firefox peut se relancer lui-même au premier démarrage : on suit tous ses processus, pas un seul.
+    let debut = std::time::Instant::now();
+    let mut vu = false;
+    loop {
+        let pids = fenetres::pids_moteur(NOM_MOTEUR);
+        if pids.is_empty() {
+            if vu || debut.elapsed() > std::time::Duration::from_secs(30) {
+                break;
+            }
+        } else {
+            vu = true;
+            fenetres::mettre_icone(pids);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(500));
+    }    Ok(())
 }
 
 #[cfg(test)]

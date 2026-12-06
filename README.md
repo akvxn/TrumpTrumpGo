@@ -24,9 +24,12 @@ Les réglages sont enregistrés dans `%APPDATA%\TrumpTrumpGo`, les cookies et le
 
 ## Moteurs
 
-- **Par défaut : Gecko.** `TrumpTrumpGo.exe` lance Firefox (à installer) avec un profil séparé dans
-  `%LOCALAPPDATA%\TrumpTrumpGo\ProfilFirefox`, réglé pour la mémoire, la vitesse et la confidentialité
-  (voir `src/gecko.rs`). Ton profil Firefox habituel n'est pas touché. Firefox sait importer tes données
+- **Par défaut : Gecko.** Au premier lancement, `TrumpTrumpGo.exe` fait une copie privée du Firefox installé
+  (environ 360 Mo, dans `%LOCALAPPDATA%\TrumpTrumpGo\Moteur`), la renomme « TrumpTrumpGo » (nom, titre des
+  fenêtres, icône) et la lance avec un profil séparé (`ProfilFirefox`), réglé pour la mémoire, la vitesse et
+  la confidentialité (voir `src/gecko.rs`). Elle est refaite quand Firefox est mis à jour : garde donc ton
+  Firefox à jour. Il n'y a aucun doublon avec ton Firefox habituel, qui n'est pas touché.
+  Firefox n'est pas affilié à ce projet : seul le nom affiché est changé, pas le code du moteur. Firefox sait importer tes données
   depuis Chrome, Edge ou Safari (menu Fichier, puis Importer).
 - **Option : `TrumpTrumpGo.exe --webview2`.** Navigateur Rust avec onglets, coffre-fort et autoremplissage,
   basé sur le moteur du système (Chromium/WebView2). Mesuré sur un PC de test, il est plus léger
