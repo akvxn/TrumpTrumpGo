@@ -106,3 +106,8 @@ powershell -ExecutionPolicy Bypass -File .\publier.ps1 "Description de la mise a
 ## Licence
 
 [MIT](LICENSE)
+
+## Son de démarrage
+
+Un court son est joué une fois, sur la sortie audio par défaut de Windows, quand la fenêtre s'affiche (ssets/demarrage.mp3, intégré à l'exécutable). Pour le remplacer, dépose ton propre demarrage.mp3 à côté de l'exécutable ou dans %APPDATA%\TrumpTrumpGo. Le journal de lecture est dans son.txt.
+

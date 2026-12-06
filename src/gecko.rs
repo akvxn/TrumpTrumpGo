@@ -406,9 +406,8 @@ mod fenetres {
 
     /// Joue le son une seule fois, sur la sortie par défaut de Windows, quand la fenêtre du navigateur est affichée.
     /// Avec `attendre_moteur` faux (ancien mode), joue juste après un court délai. Le journal est dans `son.txt`.
-    pub fn jouer(chemin: std::path::PathBuf, attendre_moteur: bool) -> std::thread::JoinHandle<()> {
+    pub fn jouer(source: super::SonSource, journal_chemin: std::path::PathBuf, attendre_moteur: bool) -> std::thread::JoinHandle<()> {
         std::thread::spawn(move || {
-            let journal_chemin = chemin.with_file_name("son.txt");
             let debut = std::time::Instant::now();
             let mut journal = String::new();
             let mut noter = |ligne: String| {
@@ -430,7 +429,7 @@ mod fenetres {
             }
             // Un casque ou une enceinte qui se réveille avale le début du son.
             std::thread::sleep(std::time::Duration::from_millis(700));
-            match decoder_mp3(&chemin) {
+            match decoder_mp3(source) {
                 Err(e) => noter(format!("decodage impossible : {e}")),
                 Ok((canaux, frequence, pcm)) => {
                     noter(format!("decode : {canaux} canaux, {frequence} Hz, {} echantillons", pcm.len()));
@@ -443,10 +442,13 @@ mod fenetres {
         })
     }
     /// Décode un mp3 en PCM 16 bits entrelacé : (canaux, fréquence, échantillons).
-    fn decoder_mp3(chemin: &std::path::Path) -> Result<(u16, u32, Vec<i16>), String> {
+    fn decoder_mp3(source: super::SonSource) -> Result<(u16, u32, Vec<i16>), String> {
         use symphonia::core::{audio::SampleBuffer, codecs::DecoderOptions, formats::FormatOptions, io::MediaSourceStream, meta::MetadataOptions, probe::Hint};
-        let fichier = std::fs::File::open(chemin).map_err(|e| e.to_string())?;
-        let flux = MediaSourceStream::new(Box::new(fichier), Default::default());
+        let octets = match source {
+            super::SonSource::Fichier(chemin) => std::fs::read(chemin).map_err(|e| e.to_string())?,
+            super::SonSource::Integre => super::SON_INTEGRE.to_vec(),
+        };
+        let flux = MediaSourceStream::new(Box::new(std::io::Cursor::new(octets)), Default::default());
         let mut indice = Hint::new();
         indice.with_extension("mp3");
         let sonde = symphonia::default::get_probe()
@@ -529,20 +531,31 @@ mod fenetres {
     }
 }
 
-/// Son joué au lancement : `demarrage.mp3` dans le dossier des réglages (il reste sur ton PC, hors de GitHub).
+/// Son joué au lancement, intégré à l'exécutable.
+const SON_INTEGRE: &[u8] = include_bytes!("../assets/demarrage.mp3");
+
+pub enum SonSource {
+    Fichier(PathBuf),
+    Integre,
+}
+
+/// Son joué au lancement : le son intégré, ou ton propre `demarrage.mp3` (dossier des réglages ou à côté de l'exécutable)
+/// qui le remplace. Journal dans `son.txt` du dossier des réglages.
 pub fn jouer_demarrage(reglages: &Path, attendre_moteur: bool) -> Option<std::thread::JoinHandle<()>> {
-    // Dans le dossier des réglages, ou à côté de l'exécutable.
     let a_cote = std::env::current_exe().ok().and_then(|exe| exe.parent().map(|d| d.join("demarrage.mp3")));
-    let fichier = [Some(reglages.join("demarrage.mp3")), a_cote].into_iter().flatten().find(|f| f.is_file())?;
+    let perso = [Some(reglages.join("demarrage.mp3")), a_cote].into_iter().flatten().find(|f| f.is_file());
+    let source = perso.map_or(SonSource::Integre, SonSource::Fichier);
     #[cfg(windows)]
-    return Some(fenetres::jouer(fichier, attendre_moteur));
+    {
+        let _ = std::fs::create_dir_all(reglages);
+        return Some(fenetres::jouer(source, reglages.join("son.txt"), attendre_moteur));
+    }
     #[cfg(not(windows))]
     {
-        let _ = (fichier, attendre_moteur);
+        let _ = (source, attendre_moteur);
         None
     }
 }
-
 /// Lance le moteur et reste en veille légère pour lui garder l'icône TrumpTrumpGo.
 pub fn lancer(racine: &Path, son: Option<std::thread::JoinHandle<()>>) -> Result<(), String> {
     let resultat = demarrer(racine);

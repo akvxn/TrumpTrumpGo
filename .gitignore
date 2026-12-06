@@ -7,6 +7,7 @@
 .env
 .claude/settings.local.json
 
-# Sons personnels (droits d'auteur) : restent sur ton PC
+# Les sons personnels restent sur ton PC ; seul le son de demarrage fourni est publie
 *.mp3
 *.wav
+!assets/demarrage.mp3
