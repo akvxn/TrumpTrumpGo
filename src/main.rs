@@ -94,8 +94,9 @@ struct Navigateur {
     onglets: Vec<Onglet>,
     actif: usize,
     prochain_id: u32,
-    reglages: WebView,
-    vue_coffre: WebView,
+    // Pages internes créées à l'ouverture et détruites à la fermeture : un processus de moins.
+    reglages: Option<WebView>,
+    vue_coffre: Option<WebView>,
     // Le contexte et la fenêtre sont déclarés après les vues, pour être détruits après elles.
     contexte: WebContext,
     fenetre: Window,
@@ -141,6 +142,7 @@ impl Navigateur {
             onglet.vue.set_visible(i == position)?;
         }
         self.page().focus()?;
+        self.regler_memoire()?;
         self.actualiser_barre()
     }
 
@@ -301,8 +303,9 @@ impl Navigateur {
         for onglet in &self.onglets {
             onglet.vue.set_bounds(zone_page)?;
         }
-        self.reglages.set_bounds(zone_page)?;
-        self.vue_coffre.set_bounds(zone_page)?;
+        for vue in [&self.reglages, &self.vue_coffre].into_iter().flatten() {
+            vue.set_bounds(zone_page)?;
+        }
         self.signaler_agrandissement()
     }
 
@@ -314,30 +317,76 @@ impl Navigateur {
 
     fn afficher_panneau(&mut self, panneau: Option<Panneau>) -> wry::Result<()> {
         self.panneau = panneau;
-        match panneau {
-            Some(Panneau::Reglages) => self
-                .reglages
-                .evaluate_script(&format!("remplir({})", json(&self.parametres)))?,
-            Some(Panneau::Coffre) => {
-                self.vue_coffre.evaluate_script("effacerSaisies()")?;
-                self.actualiser_coffre()?;
-            }
-            None => {}
+        if panneau != Some(Panneau::Reglages) {
+            self.reglages = None;
         }
-        self.reglages.set_visible(panneau == Some(Panneau::Reglages))?;
-        self.vue_coffre.set_visible(panneau == Some(Panneau::Coffre))?;
+        if panneau != Some(Panneau::Coffre) {
+            self.vue_coffre = None;
+        }
+        if let Some(panneau) = panneau {
+            // La page se remplit d'elle-même en signalant qu'elle est prête.
+            self.creer_panneau(panneau)?;
+        }
         self.page().set_visible(panneau.is_none())?;
-        match panneau {
-            Some(Panneau::Reglages) => self.reglages.focus()?,
-            Some(Panneau::Coffre) => self.vue_coffre.focus()?,
-            None => {}
-        }
+        self.regler_memoire()?;
         self.barre.evaluate_script(&format!(
             "panneauOuvert('parametres', {}); panneauOuvert('coffre', {})",
             panneau == Some(Panneau::Reglages),
             panneau == Some(Panneau::Coffre)
         ))?;
         self.actualiser_bandeau()
+    }
+
+    fn creer_panneau(&mut self, panneau: Panneau) -> wry::Result<()> {
+        let zone = zones(&self.fenetre, self.hauteur_barre).1;
+        let envoi = self.envoi.clone();
+        match panneau {
+            Panneau::Reglages if self.reglages.is_none() => {
+                let vue = WebViewBuilder::with_web_context(&mut self.contexte)
+                    .with_html(include_str!("parametres.html").replace("/*STYLE*/", STYLE))
+                    .with_bounds(zone)
+                    .with_ipc_handler(move |requete: Request<String>| {
+                        let _ = envoi.send_event(Action::Reglages(requete.into_body()));
+                    })
+                    .build_as_child(&self.fenetre)?;
+                vue.focus()?;
+                self.reglages = Some(vue);
+            }
+            Panneau::Coffre if self.vue_coffre.is_none() => {
+                let vue = WebViewBuilder::with_web_context(&mut self.contexte)
+                    .with_html(include_str!("coffre.html").replace("/*STYLE*/", STYLE))
+                    .with_bounds(zone)
+                    .with_ipc_handler(move |requete: Request<String>| {
+                        let _ = envoi.send_event(Action::Coffre(requete.into_body()));
+                    })
+                    .build_as_child(&self.fenetre)?;
+                vue.focus()?;
+                self.vue_coffre = Some(vue);
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    /// Les onglets cachés passent en mode économe : Windows peut libérer leur mémoire.
+    fn regler_memoire(&self) -> wry::Result<()> {
+        for (i, onglet) in self.onglets.iter().enumerate() {
+            let visible = i == self.actif && self.panneau.is_none();
+            onglet.vue.set_memory_usage_level(if visible {
+                wry::MemoryUsageLevel::Normal
+            } else {
+                wry::MemoryUsageLevel::Low
+            })?;
+        }
+        Ok(())
+    }
+
+    fn script_reglages(&self, js: &str) -> wry::Result<()> {
+        self.reglages.as_ref().map_or(Ok(()), |vue| vue.evaluate_script(js))
+    }
+
+    fn script_coffre(&self, js: &str) -> wry::Result<()> {
+        self.vue_coffre.as_ref().map_or(Ok(()), |vue| vue.evaluate_script(js))
     }
 
     fn basculer(&mut self, panneau: Panneau) -> wry::Result<()> {
@@ -348,15 +397,13 @@ impl Navigateur {
     /// Le coffre est relu à chaque fois : rien ne reste déchiffré en mémoire.
     fn actualiser_coffre(&self) -> wry::Result<()> {
         match Coffre::ouvrir(self.fichier_coffre.clone()) {
-            Ok(coffre) => self
-                .vue_coffre
-                .evaluate_script(&format!("remplir({})", json(&coffre.apercus()))),
+            Ok(coffre) => self.script_coffre(&format!("remplir({})", json(&coffre.apercus()))),
             Err(erreur) => self.message_coffre(&format!("Coffre illisible : {erreur}")),
         }
     }
 
     fn message_coffre(&self, texte: &str) -> wry::Result<()> {
-        self.vue_coffre.evaluate_script(&format!("message({})", json(texte)))
+        self.script_coffre(&format!("message({})", json(texte)))
     }
 
     fn commande_coffre(&mut self, texte: &str) -> wry::Result<()> {
@@ -365,7 +412,10 @@ impl Navigateur {
             return Ok(());
         };
         match demande {
-            Demande::Pret => return self.appliquer_parametres(),
+            Demande::Pret => {
+                self.appliquer_parametres()?;
+                return self.actualiser_coffre();
+            }
             Demande::Fermer => return self.afficher_panneau(None),
             _ => {}
         }
@@ -400,7 +450,7 @@ impl Navigateur {
         match resultat {
             Ok((texte, vider)) => {
                 if vider {
-                    self.vue_coffre.evaluate_script("viderAjout()")?;
+                    self.script_coffre("viderAjout()")?;
                 }
                 self.message_coffre(&texte)
             }
@@ -411,7 +461,10 @@ impl Navigateur {
         let (theme_fenetre, theme_web) = themes(self.parametres.theme);
         self.fenetre.set_theme(theme_fenetre);
         let script = format!("appliquer({})", json(&self.parametres));
-        for vue in [&self.barre, &self.reglages, &self.vue_coffre] {
+        for vue in [Some(&self.barre), self.reglages.as_ref(), self.vue_coffre.as_ref()]
+            .into_iter()
+            .flatten()
+        {
             vue.set_theme(theme_web)?;
             vue.evaluate_script(&script)?;
         }
@@ -488,7 +541,10 @@ impl Navigateur {
 
     fn commande_reglages(&mut self, texte: &str) -> wry::Result<()> {
         match serde_json::from_str::<Message>(texte) {
-            Ok(Message::Pret) => self.appliquer_parametres(),
+            Ok(Message::Pret) => {
+                self.appliquer_parametres()?;
+                self.script_reglages(&format!("remplir({})", json(&self.parametres)))
+            }
             Ok(Message::Enregistrer { parametres }) => {
                 self.parametres = parametres.valider();
                 let reussi = match self.parametres.enregistrer(&self.fichier) {
@@ -499,11 +555,11 @@ impl Navigateur {
                     }
                 };
                 self.appliquer_parametres()?;
-                self.reglages.evaluate_script(&format!("confirmerEnregistrement({reussi})"))
+                self.script_reglages(&format!("confirmerEnregistrement({reussi})"))
             }
             Ok(Message::Effacer) => {
                 self.page().clear_all_browsing_data()?;
-                self.reglages.evaluate_script("confirmerEffacement()")
+                self.script_reglages("confirmerEffacement()")
             }
             Ok(Message::Fermer) => self.afficher_panneau(None),
             Err(erreur) => {
@@ -677,7 +733,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with_decorations(false)
         .with_undecorated_shadow(true)
         .build(&boucle)?;
-    let (zone_barre, zone_page) = zones(&fenetre, HAUTEUR_BARRE);
+    let zone_barre = zones(&fenetre, HAUTEUR_BARRE).0;
 
     // Seules nos pages internes peuvent envoyer des commandes à Rust.
     let envoi = boucle.create_proxy();
@@ -689,34 +745,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         })
         .build_as_child(&fenetre)?;
 
-    let envoi_reglages = boucle.create_proxy();
-    let reglages = WebViewBuilder::with_web_context(&mut contexte)
-        .with_html(include_str!("parametres.html").replace("/*STYLE*/", STYLE))
-        .with_bounds(zone_page)
-        .with_visible(false)
-        .with_ipc_handler(move |requete: Request<String>| {
-            let _ = envoi_reglages.send_event(Action::Reglages(requete.into_body()));
-        })
-        .build_as_child(&fenetre)?;
-
-    let envoi_coffre = boucle.create_proxy();
-    let vue_coffre = WebViewBuilder::with_web_context(&mut contexte)
-        .with_html(include_str!("coffre.html").replace("/*STYLE*/", STYLE))
-        .with_bounds(zone_page)
-        .with_visible(false)
-        .with_ipc_handler(move |requete: Request<String>| {
-            let _ = envoi_coffre.send_event(Action::Coffre(requete.into_body()));
-        })
-        .build_as_child(&fenetre)?;
-
     let accueil = adresse::accueil(&parametres);
     let mut navigateur = Navigateur {
         barre,
         onglets: Vec::new(),
         actif: 0,
         prochain_id: 1,
-        reglages,
-        vue_coffre,
+        reglages: None,
+        vue_coffre: None,
         contexte,
         fenetre,
         envoi: boucle.create_proxy(),
