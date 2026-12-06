@@ -22,8 +22,17 @@ Le logo est une caricature originale.
 Les réglages sont enregistrés dans `%APPDATA%\TrumpTrumpGo`, les cookies et le cache dans
 `%LOCALAPPDATA%\TrumpTrumpGo`.
 
-L'affichage des pages est assuré par le moteur du système (WebView2 sous Windows),
-via les bibliothèques [wry](https://github.com/tauri-apps/wry) et [tao](https://github.com/tauri-apps/tao).
+## Moteurs
+
+- **Par défaut : Gecko.** `TrumpTrumpGo.exe` lance Firefox (à installer) avec un profil séparé dans
+  `%LOCALAPPDATA%\TrumpTrumpGo\ProfilFirefox`, réglé pour la mémoire, la vitesse et la confidentialité
+  (voir `src/gecko.rs`). Ton profil Firefox habituel n'est pas touché. Firefox sait importer tes données
+  depuis Chrome, Edge ou Safari (menu Fichier, puis Importer).
+- **Option : `TrumpTrumpGo.exe --webview2`.** Navigateur Rust avec onglets, coffre-fort et autoremplissage,
+  basé sur le moteur du système (Chromium/WebView2). Mesuré sur un PC de test, il est plus léger
+  (311 Mo contre 563 Mo avec 5 onglets) et plus rapide au démarrage que Gecko.
+
+Dans le mode `--webview2`, l'affichage des pages passe par les bibliothèques [wry](https://github.com/tauri-apps/wry) et [tao](https://github.com/tauri-apps/tao).
 
 ## Compiler sous Windows
 

@@ -3,6 +3,7 @@
 
 mod adresse;
 mod coffre;
+mod gecko;
 mod onglets;
 mod parametres;
 
@@ -715,6 +716,10 @@ fn dossier(variable: &str) -> PathBuf {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // Par défaut : moteur Gecko (Firefox). `--webview2` garde l'ancien moteur Chromium.
+    if !std::env::args().any(|argument| argument == "--webview2") {
+        return gecko::lancer(&dossier("LOCALAPPDATA").join("ProfilFirefox")).map_err(Into::into);
+    }
     let fichier = dossier("APPDATA").join("parametres.json");
     let parametres = Parametres::charger(&fichier);
     // Cookies et cache restent hors du dossier de l'exécutable.
@@ -762,7 +767,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         panneau: None,
         hauteur_barre: HAUTEUR_BARRE,
     };
-    navigateur.nouvel_onglet(&accueil)?;
+    // Adresses données en argument : une par onglet (sinon la page d'accueil).
+    let adresses: Vec<String> = std::env::args().filter(|a| a.starts_with("https://") || a.starts_with("http://127.0.0.1")).collect();
+    if adresses.is_empty() {
+        navigateur.nouvel_onglet(&accueil)?;
+    }
+    for adresse in &adresses {
+        navigateur.nouvel_onglet(adresse)?;
+    }
 
     boucle.run(move |evenement, _, controle| {
         *controle = ControlFlow::Wait;
