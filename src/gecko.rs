@@ -125,12 +125,35 @@ pub fn contenu_user_js() -> String {
 
 /// Cherche firefox.exe aux emplacements d'installation habituels.
 pub fn trouver_firefox() -> Option<PathBuf> {
-    ["ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"]
+    let usuel = ["ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "LOCALAPPDATA"]
         .iter()
         .filter_map(|variable| std::env::var_os(variable))
         .map(|base| PathBuf::from(base).join("Mozilla Firefox").join("firefox.exe"))
-        .find(|chemin| chemin.is_file())
+        .find(|chemin| chemin.is_file());
+    usuel.or_else(chemin_registre)
 }
+
+/// Emplacement de Firefox déclaré dans le registre (installation dans un autre dossier ou un autre disque).
+fn chemin_registre() -> Option<PathBuf> {
+    ["HKLM", "HKCU"].iter().find_map(|ruche| {
+        let mut commande = Command::new("reg.exe");
+        commande.args(["query", &format!(r"{ruche}\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\firefox.exe"), "/ve"]);
+        #[cfg(windows)]
+        std::os::windows::process::CommandExt::creation_flags(&mut commande, 0x0800_0000);
+        let sortie = String::from_utf8_lossy(&commande.output().ok()?.stdout).to_string();
+        let valeur = sortie.lines().find(|l| l.contains("REG_SZ"))?.split("REG_SZ").nth(1)?.trim().trim_matches('"').to_string();
+        let chemin = PathBuf::from(valeur);
+        chemin.is_file().then_some(chemin)
+    })
+}
+
+/// Le moteur Gecko demande Firefox installé : sans lui, TrumpTrumpGo utilise son navigateur intégré (WebView2).
+pub fn disponible() -> bool {
+    trouver_firefox().is_some()
+}
+
+/// Mis à `true` quand le lancement de Gecko échoue : le son n'attend plus une fenêtre qui ne viendra pas.
+static ABANDON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Style de l'interface (onglets, barre d'adresse) appliqué à Firefox.
 pub const STYLE: &str = include_str!("firefox.css");
@@ -327,8 +350,8 @@ mod fenetres {
     use windows_sys::Win32::Foundation::{BOOL, HWND, LPARAM};
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        EnumWindows, GetSystemMetrics, GetWindowThreadProcessId, LoadImageW, MessageBoxW, SendMessageW,
-        ICON_BIG, ICON_SMALL, IMAGE_ICON, MB_ICONERROR, MB_OK, SM_CXICON, SM_CXSMICON, WM_SETICON,
+        EnumWindows, GetSystemMetrics, GetWindowThreadProcessId, LoadImageW, SendMessageW,
+        ICON_BIG, ICON_SMALL, IMAGE_ICON, SM_CXICON, SM_CXSMICON, WM_SETICON,
     };
 
     struct Contexte { pids: Vec<u32>, grande: isize, petite: isize }
@@ -423,6 +446,10 @@ mod fenetres {
                 noter("attente de la fenetre du navigateur".into());
                 let limite = std::time::Instant::now() + std::time::Duration::from_secs(90);
                 while !fenetre_moteur_visible() && std::time::Instant::now() < limite {
+                    if super::ABANDON.load(std::sync::atomic::Ordering::Relaxed) {
+                        noter("lancement de Gecko abandonne : pas de son ici".into());
+                        return;
+                    }
                     std::thread::sleep(std::time::Duration::from_millis(100));
                 }
                 noter("fenetre affichee".into());
@@ -524,11 +551,6 @@ mod fenetres {
             resultat
         }
     }
-    pub fn erreur(message: &str) {
-        let texte: Vec<u16> = message.encode_utf16().chain(Some(0)).collect();
-        let titre: Vec<u16> = "TrumpTrumpGo".encode_utf16().chain(Some(0)).collect();
-        unsafe { MessageBoxW(std::ptr::null_mut(), texte.as_ptr(), titre.as_ptr(), MB_OK | MB_ICONERROR) };
-    }
 }
 
 /// Son joué au lancement, intégré à l'exécutable.
@@ -559,13 +581,14 @@ pub fn jouer_demarrage(reglages: &Path, attendre_moteur: bool) -> Option<std::th
 /// Lance le moteur et reste en veille légère pour lui garder l'icône TrumpTrumpGo.
 pub fn lancer(racine: &Path, son: Option<std::thread::JoinHandle<()>>) -> Result<(), String> {
     let resultat = demarrer(racine);
+    if let Err(message) = &resultat {
+        // Le programme retombe alors sur son navigateur intégré ; la raison est gardée dans erreur.txt.
+        ABANDON.store(true, std::sync::atomic::Ordering::Relaxed);
+        let _ = std::fs::create_dir_all(racine);
+        let _ = std::fs::write(racine.join("erreur.txt"), message);
+    }
     if let Some(son) = son {
         let _ = son.join(); // laisse finir le son même si le lancement s'arrête tout de suite
-    }
-    if let Err(message) = &resultat {
-        let _ = std::fs::write(racine.join("erreur.txt"), message);
-        #[cfg(windows)]
-        fenetres::erreur(message);
     }
     resultat
 }
