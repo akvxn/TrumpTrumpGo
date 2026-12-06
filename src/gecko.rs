@@ -39,6 +39,29 @@ pub const REGLAGES: &[(&str, &str)] = &[
     ("browser.startup.homepage", "\"https://duckduckgo.com/?kak=-1&kax=-1&kaq=-1&kap=-1&kao=-1&kau=-1\""),
     ("browser.shell.checkDefaultBrowser", "false"),
     ("browser.aboutwelcome.enabled", "false"),
+    ("network.connectivity-service.enabled", "false"),
+    ("app.shield.optoutstudies.enabled", "false"),
+    ("extensions.getAddons.showPane", "false"),
+    ("extensions.htmlaboutaddons.recommendations.enabled", "false"),
+    ("browser.contentblocking.report.monitor.enabled", "false"),
+    ("browser.contentblocking.report.lockwise.enabled", "false"),
+    ("browser.contentblocking.report.vpn.enabled", "false"),
+    ("browser.contentblocking.report.hide_vpn_banner", "true"),
+    ("browser.privatebrowsing.vpnpromourl", "\"\""),
+    ("browser.preferences.moreFromMozilla", "false"),
+    ("browser.newtabpage.activity-stream.feeds.snippets", "false"),
+    ("browser.newtabpage.activity-stream.feeds.section.topstories", "false"),
+    ("browser.newtabpage.activity-stream.showSponsoredCheckboxes", "false"),
+    ("toolkit.telemetry.server", "\"\""),
+    ("toolkit.telemetry.archive.enabled", "false"),
+    ("toolkit.telemetry.newProfilePing.enabled", "false"),
+    ("toolkit.telemetry.shutdownPingSender.enabled", "false"),
+    ("toolkit.telemetry.updatePing.enabled", "false"),
+    ("toolkit.telemetry.bhrPing.enabled", "false"),
+    ("toolkit.telemetry.firstShutdownPing.enabled", "false"),
+    ("browser.send_pings", "false"),
+    ("app.feedback.baseURL", "\"\""),
+    ("browser.helperApps.deleteTempFileOnExit", "true"),
     // --- Pas de compte Mozilla, pas de synchronisation ni de services Mozilla en arrière-plan ---
     ("identity.fxaccounts.enabled", "false"),
     ("identity.fxaccounts.toolbar.enabled", "false"),
@@ -119,7 +142,7 @@ pub fn preparer_profil(profil: &Path) -> std::io::Result<()> {
 }
 
 /// Change quand la façon de renommer le moteur change : force une nouvelle copie.
-const REVISION_MARQUE: &str = "8";
+const REVISION_MARQUE: &str = "9";
 const NOM_MOTEUR: &str = "TrumpTrumpGo-moteur.exe";
 const MARQUE: &str = "TrumpTrumpGo";
 /// Fichiers de la copie qui permettraient au moteur de se modifier ou de se déclarer navigateur par défaut.
@@ -191,9 +214,9 @@ if ($env:TTG_AVEC_POLICE -eq '1') { $s = ($z.CreateEntry('chrome/browser/content
 $utf8 = New-Object Text.UTF8Encoding($false)
 foreach ($e in @($z.Entries | Where-Object { $_.FullName -match '(localization|locale)/(fr|en-US)/.*\.(ftl|properties|dtd)$' })) {
   $r = New-Object IO.StreamReader($e.Open()); $texte = $r.ReadToEnd(); $r.Close()
-  if ($texte -notmatch 'Firefox') { continue }
+  if ($texte -notmatch 'Firefox|Mozilla') { continue }
   $nom = $e.FullName; $e.Delete()
-  $w = New-Object IO.StreamWriter(($z.CreateEntry($nom)).Open(), $utf8); $w.Write($texte.Replace('Firefox', $env:TTG_MARQUE)); $w.Close()
+  $w = New-Object IO.StreamWriter(($z.CreateEntry($nom)).Open(), $utf8); $w.Write($texte.Replace('Firefox', $env:TTG_MARQUE).Replace('Mozilla', $env:TTG_MARQUE)); $w.Close()
 }$z.Dispose()
 "##;
     let icone = omni.with_extension("logo.png");
@@ -336,37 +359,35 @@ mod fenetres {
         pids
     }
 
-    /// Rend à Windows la mémoire inutilisée des processus du moteur (et du lanceur) : elle revient à la demande.
-    pub fn alleger(pids: &[u32]) {
-        use windows_sys::Win32::Foundation::CloseHandle;
-        use windows_sys::Win32::System::ProcessStatus::K32EmptyWorkingSet;
-        use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcess, PROCESS_QUERY_INFORMATION, PROCESS_SET_QUOTA};
-        unsafe {
-            for &pid in pids {
-                let processus = OpenProcess(PROCESS_SET_QUOTA | PROCESS_QUERY_INFORMATION, 0, pid);
-                if !processus.is_null() {
-                    K32EmptyWorkingSet(processus);
-                    CloseHandle(processus);
-                }
-            }
-            K32EmptyWorkingSet(GetCurrentProcess());
-        }
-    }
-
-    /// Joue un son (mp3, wav...) sans bloquer le démarrage.
-    pub fn jouer(chemin: std::path::PathBuf) -> std::thread::JoinHandle<()> {
-        use windows_sys::Win32::Media::Multimedia::mciSendStringW;
+    /// Joue un son (mp3, wav...) sans bloquer le démarrage. Les erreurs sont notées dans `son.txt` à côté du fichier.
+    pub fn jouer(chemin: std::path::PathBuf, retard_ms: u64) -> std::thread::JoinHandle<()> {
+        use windows_sys::Win32::Media::Multimedia::{mciGetErrorStringW, mciSendStringW};
         std::thread::spawn(move || {
-            let commande = |texte: &str| {
-                let texte: Vec<u16> = texte.encode_utf16().chain(Some(0)).collect();
-                unsafe { mciSendStringW(texte.as_ptr(), std::ptr::null_mut(), 0, std::ptr::null_mut()) };
+            // Un casque ou une enceinte qui se réveille avale le début du son : on attend que la fenêtre soit là.
+            std::thread::sleep(std::time::Duration::from_millis(retard_ms));
+            let mut journal = String::new();
+            let mut commande = |texte: &str| -> bool {
+                let w: Vec<u16> = texte.encode_utf16().chain(Some(0)).collect();
+                let code = unsafe { mciSendStringW(w.as_ptr(), std::ptr::null_mut(), 0, std::ptr::null_mut()) };
+                if code != 0 {
+                    let mut tampon = [0u16; 256];
+                    unsafe { mciGetErrorStringW(code, tampon.as_mut_ptr(), 256) };
+                    let fin = tampon.iter().position(|&c| c == 0).unwrap_or(0);
+                    journal.push_str(&format!("{texte} -> {code} {}\n", String::from_utf16_lossy(&tampon[..fin])));
+                }
+                code == 0
             };
-            commande(&format!("open \"{}\" type mpegvideo alias ttgson", chemin.display()));
-            commande("play ttgson wait");
-            commande("close ttgson");
+            let debut = std::time::Instant::now();
+            if commande(&format!("open \"{}\" type mpegvideo alias ttgson", chemin.display())) {
+                commande("play ttgson wait");
+            }
+            commande("close ttgson"); // toujours : sinon le périphérique audio reste ouvert
+            journal.push_str(&format!("duree totale : {} ms\n", debut.elapsed().as_millis()));
+            if !journal.is_empty() {
+                let _ = std::fs::write(chemin.with_file_name("son.txt"), journal);
+            }
         })
     }
-
     pub fn erreur(message: &str) {
         let texte: Vec<u16> = message.encode_utf16().chain(Some(0)).collect();
         let titre: Vec<u16> = "TrumpTrumpGo".encode_utf16().chain(Some(0)).collect();
@@ -375,11 +396,11 @@ mod fenetres {
 }
 
 /// Son joué au lancement : `demarrage.mp3` dans le dossier des réglages (il reste sur ton PC, hors de GitHub).
-pub fn jouer_demarrage(reglages: &Path) -> Option<std::thread::JoinHandle<()>> {
+pub fn jouer_demarrage(reglages: &Path, retard_ms: u64) -> Option<std::thread::JoinHandle<()>> {
     let fichier = reglages.join("demarrage.mp3");
     #[cfg(windows)]
     if fichier.is_file() {
-        return Some(fenetres::jouer(fichier));
+        return Some(fenetres::jouer(fichier, retard_ms));
     }
     None
 }
@@ -420,7 +441,6 @@ fn demarrer(racine: &Path) -> Result<(), String> {
     // Firefox peut se relancer lui-même au premier démarrage : on suit tous ses processus, pas un seul.
     let debut = std::time::Instant::now();
     let mut vu = false;
-    let mut tours: u32 = 20; // premier allègement après ~5 s, une fois le moteur lancé
     loop {
         let pids = fenetres::pids_moteur(NOM_MOTEUR);
         if pids.is_empty() {
@@ -430,10 +450,6 @@ fn demarrer(racine: &Path) -> Result<(), String> {
         } else {
             vu = true;
             fenetres::mettre_icone(pids.clone());
-            if tours % 30 == 0 {
-                fenetres::alleger(&pids);
-            }
-            tours += 1;
         }
         std::thread::sleep(std::time::Duration::from_millis(500));
     }

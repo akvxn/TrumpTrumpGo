@@ -79,6 +79,6 @@
     background-color: transparent !important; background-image: linear-gradient(135deg, var(--ttg-accent), var(--ttg-jaune)) !important; border-color: transparent !important;
   }
   ::selection { background: color-mix(in srgb, var(--ttg-accent) 40%, transparent); }
-  #category-sync, #syncGroup, #firefoxAccountCategory, [data-category="paneSync"] { display: none !important; }
+  #category-more-from-mozilla, [data-category="paneMoreFromMozilla"], #mozilla-foundation-promo, [href*="mozilla.org"][class*="promo"], #category-sync, #syncGroup, #firefoxAccountCategory, [data-category="paneSync"] { display: none !important; }
   h1, h2, .header-name { font-weight: 650; letter-spacing: -.02em; }
 }

@@ -172,3 +172,11 @@ toolbarbutton:not(#ttg-theme):not([disabled]):is(:hover, [open], :active) > .too
   --button-primary-active-bgcolor: #1a56bb !important;
   --focus-outline-color: var(--ttg-accent) !important;
 }
+/* Menu Aide : plus de lien vers l'assistance, les commentaires ou les signalements de Mozilla */
+#menu_openHelp, #feedbackPage, #helpSafeMode, #troubleShooting, #helpSwitchDevice, #menu_HelpPopup_reportPhishingtoolmenu,
+#menu_HelpPopup_reportPhishingErrortoolmenu, #helpPolicySupport, #aboutSeparator + menuitem:not(#aboutName),
+#appMenu-help-button2, #appMenu-help-support-button, #appMenu-help-feedback-button, #appMenu-help-more-button,
+#appMenu-help-report-site-issue-button, #appMenu-help-report-deceptive-site-button, #appMenu-help-switch-device-button,
+#appMenu-help-troubleshooting-button, #appMenu-help-safe-mode-button, #menu_HelpPopup menuseparator, #menu_HelpPopup menuitem:not(#aboutName), #menu_HelpPopup > menu {
+  display: none !important;
+}
