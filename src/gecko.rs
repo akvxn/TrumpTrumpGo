@@ -27,6 +27,8 @@ pub const REGLAGES: &[(&str, &str)] = &[
     ("dom.ipc.keepProcessesAlive.web", "0"),
     ("browser.preferences.defaultPerformanceSettings.enabled", "false"),
     ("browser.urlbar.quicksuggest.enabled", "false"),
+    ("browser.sessionstore.resume_from_crash", "false"),
+    ("browser.shell.checkDefaultBrowser", "false"),
     ("browser.discovery.enabled", "false"),
     ("browser.tabs.firefox-view", "false"),
     ("browser.translations.enable", "false"),
@@ -142,7 +144,7 @@ pub fn preparer_profil(profil: &Path) -> std::io::Result<()> {
 }
 
 /// Change quand la façon de renommer le moteur change : force une nouvelle copie.
-const REVISION_MARQUE: &str = "9";
+const REVISION_MARQUE: &str = "10";
 const NOM_MOTEUR: &str = "TrumpTrumpGo-moteur.exe";
 const MARQUE: &str = "TrumpTrumpGo";
 /// Fichiers de la copie qui permettraient au moteur de se modifier ou de se déclarer navigateur par défaut.
@@ -251,9 +253,31 @@ fn installer_themes(moteur: &Path) -> std::io::Result<()> {
         prefs.join("autoconfig.js"),
         "pref(\"general.config.filename\", \"ttg.cfg\");\npref(\"general.config.obscure_value\", 0);\npref(\"general.config.sandbox_enabled\", false);\n",
     )?;
+    // Moteur de recherche : DuckDuckGo partout (barre d'adresse, nouvel onglet), plus de Google ni de Bing.
+    let distribution = moteur.join("distribution");
+    std::fs::create_dir_all(&distribution)?;
+    std::fs::write(distribution.join("policies.json"), POLITIQUES)?;
     // La première ligne d'un fichier .cfg est ignorée par Firefox.
     std::fs::write(moteur.join("ttg.cfg"), format!("// TrumpTrumpGo\n{}", include_str!("autoconfig.js")))
 }
+
+const POLITIQUES: &str = r#"{
+  "policies": {
+    "SearchEngines": {
+      "Default": "DuckDuckGo",
+      "Remove": ["Google", "Bing", "Amazon.fr", "Amazon.com", "eBay", "Wikipedia (fr)", "Wikipedia (en)"]
+    },
+    "DontCheckDefaultBrowser": true,
+    "DisableTelemetry": true,
+    "DisableFirefoxStudies": true,
+    "DisableFeedbackCommands": true,
+    "DisableFirefoxAccounts": true,
+    "NoDefaultBookmarks": true,
+    "OverrideFirstRunPage": "",
+    "OverridePostUpdatePage": ""
+  }
+}
+"#;
 
 /// Prépare (une seule fois par version de Firefox) une copie privée du moteur sous le nom TrumpTrumpGo.
 /// La copie se fait dans un dossier à part, puis est renommée d'un coup : un moteur déjà ouvert ne gêne jamais.
