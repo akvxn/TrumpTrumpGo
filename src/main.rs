@@ -717,10 +717,10 @@ fn dossier(variable: &str) -> PathBuf {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    gecko::jouer_demarrage(&dossier("APPDATA"));
+    let son = gecko::jouer_demarrage(&dossier("APPDATA"));
     // Par défaut : moteur Gecko (Firefox). `--webview2` garde l'ancien moteur Chromium.
     if !std::env::args().any(|argument| argument == "--webview2") {
-        return gecko::lancer(&dossier("LOCALAPPDATA")).map_err(Into::into);
+        return gecko::lancer(&dossier("LOCALAPPDATA"), son).map_err(Into::into);
     }
     let fichier = dossier("APPDATA").join("parametres.json");
     let parametres = Parametres::charger(&fichier);

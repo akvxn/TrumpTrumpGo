@@ -233,30 +233,48 @@ fn installer_themes(moteur: &Path) -> std::io::Result<()> {
 }
 
 /// Prépare (une seule fois par version de Firefox) une copie privée du moteur sous le nom TrumpTrumpGo.
-fn installer_moteur(moteur: &Path, profil: &Path) -> Result<PathBuf, String> {
+/// La copie se fait dans un dossier à part, puis est renommée d'un coup : un moteur déjà ouvert ne gêne jamais.
+fn installer_moteur(racine: &Path, profil: &Path) -> Result<PathBuf, String> {
     let source = trouver_firefox()
         .and_then(|exe| exe.parent().map(Path::to_path_buf))
         .ok_or("Firefox est introuvable. Installe-le depuis mozilla.org.")?;
-    let version = format!("{}|{REVISION_MARQUE}", version_firefox(&source).unwrap_or_default());
-    let marqueur = moteur.join(".ttg-version");
+    let nom = format!("Moteur-{}-{REVISION_MARQUE}", version_firefox(&source).unwrap_or_default());
+    let moteur = racine.join(&nom);
     let exe = moteur.join(NOM_MOTEUR);
-    if exe.is_file() && std::fs::read_to_string(&marqueur).ok().as_deref() == Some(version.as_str()) {
+    if exe.is_file() && moteur.join(".ttg-ok").is_file() {
+        nettoyer_anciens(racine, &nom);
         return Ok(exe);
     }
-    let _ = std::fs::remove_dir_all(moteur);
     let echec = |e: std::io::Error| format!("Copie du moteur impossible : {e}");
-    copier_dossier(&source, moteur).map_err(echec)?;
-    std::fs::rename(moteur.join("firefox.exe"), &exe).map_err(echec)?;
-    renommer_omni(&moteur.join("browser").join("omni.ja"), true)?;
-    renommer_omni(&moteur.join("omni.ja"), false)?;
-    installer_themes(moteur).map_err(echec)?;
-    crate::ressources::copier_identite(&exe)?;
+    let provisoire = racine.join(format!("{nom}.tmp"));
+    let _ = std::fs::remove_dir_all(&provisoire);
+    copier_dossier(&source, &provisoire).map_err(echec)?;
+    let exe_provisoire = provisoire.join(NOM_MOTEUR);
+    std::fs::rename(provisoire.join("firefox.exe"), &exe_provisoire).map_err(echec)?;
+    renommer_omni(&provisoire.join("browser").join("omni.ja"), true)?;
+    renommer_omni(&provisoire.join("omni.ja"), false)?;
+    installer_themes(&provisoire).map_err(echec)?;
+    crate::ressources::copier_identite(&exe_provisoire)?;
+    std::fs::write(provisoire.join(".ttg-ok"), &nom).map_err(echec)?;
+    let _ = std::fs::remove_dir_all(&moteur);
+    std::fs::rename(&provisoire, &moteur).map_err(echec)?;
     // Le cache de démarrage contient l'ancienne interface.
     let _ = std::fs::remove_dir_all(profil.join("startupCache"));
-    std::fs::write(&marqueur, version).map_err(echec)?;
+    nettoyer_anciens(racine, &nom);
     Ok(exe)
 }
 
+/// Supprime les anciennes copies du moteur (celles encore ouvertes sont laissées, on réessaiera).
+fn nettoyer_anciens(racine: &Path, garder: &str) {
+    if let Ok(entrees) = std::fs::read_dir(racine) {
+        for entree in entrees.flatten() {
+            let nom = entree.file_name().to_string_lossy().to_string();
+            if nom.starts_with("Moteur") && nom != garder {
+                let _ = std::fs::remove_dir_all(entree.path());
+            }
+        }
+    }
+}
 #[cfg(windows)]
 mod fenetres {
     use windows_sys::Win32::Foundation::{BOOL, HWND, LPARAM};
@@ -336,7 +354,7 @@ mod fenetres {
     }
 
     /// Joue un son (mp3, wav...) sans bloquer le démarrage.
-    pub fn jouer(chemin: std::path::PathBuf) {
+    pub fn jouer(chemin: std::path::PathBuf) -> std::thread::JoinHandle<()> {
         use windows_sys::Win32::Media::Multimedia::mciSendStringW;
         std::thread::spawn(move || {
             let commande = |texte: &str| {
@@ -346,7 +364,7 @@ mod fenetres {
             commande(&format!("open \"{}\" type mpegvideo alias ttgson", chemin.display()));
             commande("play ttgson wait");
             commande("close ttgson");
-        });
+        })
     }
 
     pub fn erreur(message: &str) {
@@ -357,17 +375,21 @@ mod fenetres {
 }
 
 /// Son joué au lancement : `demarrage.mp3` dans le dossier des réglages (il reste sur ton PC, hors de GitHub).
-pub fn jouer_demarrage(reglages: &Path) {
+pub fn jouer_demarrage(reglages: &Path) -> Option<std::thread::JoinHandle<()>> {
     let fichier = reglages.join("demarrage.mp3");
+    #[cfg(windows)]
     if fichier.is_file() {
-        #[cfg(windows)]
-        fenetres::jouer(fichier);
+        return Some(fenetres::jouer(fichier));
     }
+    None
 }
 
 /// Lance le moteur et reste en veille légère pour lui garder l'icône TrumpTrumpGo.
-pub fn lancer(racine: &Path) -> Result<(), String> {
+pub fn lancer(racine: &Path, son: Option<std::thread::JoinHandle<()>>) -> Result<(), String> {
     let resultat = demarrer(racine);
+    if let Some(son) = son {
+        let _ = son.join(); // laisse finir le son même si le lancement s'arrête tout de suite
+    }
     if let Err(message) = &resultat {
         let _ = std::fs::write(racine.join("erreur.txt"), message);
         #[cfg(windows)]
@@ -378,8 +400,17 @@ pub fn lancer(racine: &Path) -> Result<(), String> {
 
 fn demarrer(racine: &Path) -> Result<(), String> {
     let profil = racine.join("ProfilFirefox");
-    let exe = installer_moteur(&racine.join("Moteur"), &profil)?;
+    // Le moteur vit dans %LOCALAPPDATA%\Programs : Windows refuse de le démarrer depuis le dossier des données.
+    let programmes = racine.parent().unwrap_or(racine).join("Programs").join("TrumpTrumpGo");
+    std::fs::create_dir_all(&programmes).map_err(|e| format!("Dossier du moteur impossible : {e}"))?;
+    let exe = installer_moteur(&programmes, &profil)?;
+    nettoyer_anciens(racine, ""); // anciennes copies placées dans le dossier des données
     preparer_profil(&profil).map_err(|e| format!("Profil impossible a preparer : {e}"))?;
+    // Déjà ouvert : on demande seulement une nouvelle fenêtre (un deuxième moteur sur le même profil est refusé).
+    if !fenetres::pids_moteur(NOM_MOTEUR).is_empty() {
+        Command::new(&exe).arg("-profile").arg(&profil).arg("-new-window").spawn().map_err(|e| format!("Lancement impossible : {e}"))?;
+        return Ok(());
+    }
     Command::new(exe)
         .arg("-no-remote")
         .arg("-profile")
@@ -405,7 +436,8 @@ fn demarrer(racine: &Path) -> Result<(), String> {
             tours += 1;
         }
         std::thread::sleep(std::time::Duration::from_millis(500));
-    }    Ok(())
+    }
+    Ok(())
 }
 
 #[cfg(test)]

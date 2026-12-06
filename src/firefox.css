@@ -32,6 +32,10 @@
   --ttg-ombre-flottante: 0 12px 40px rgba(0, 0, 0, .8), 0 0 0 1px rgba(255, 255, 255, .12);
 }
 * { font-family: "InterTTG", "Segoe UI Variable Text", "Segoe UI", sans-serif !important; }
+/* Les boutons réduire / agrandir / fermer sont des glyphes de police d'icônes : on ne les touche pas */
+.titlebar-button, .titlebar-button *, .titlebar-buttonbox, .titlebar-buttonbox * {
+  font-family: "Segoe Fluent Icons", "Segoe MDL2 Assets" !important;
+}
 
 :root {
   --toolbar-bgcolor: var(--ttg-fond) !important;
