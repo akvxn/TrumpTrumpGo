@@ -35,6 +35,19 @@ pub const REGLAGES: &[(&str, &str)] = &[
     ("browser.startup.homepage", "\"https://duckduckgo.com/\""),
     ("browser.shell.checkDefaultBrowser", "false"),
     ("browser.aboutwelcome.enabled", "false"),
+    // --- Pas de compte Mozilla, pas de synchronisation ni de services Mozilla en arrière-plan ---
+    ("identity.fxaccounts.enabled", "false"),
+    ("identity.fxaccounts.toolbar.enabled", "false"),
+    ("identity.fxaccounts.pairing.enabled", "false"),
+    ("services.sync.engine.addons", "false"),
+    ("network.captive-portal-service.enabled", "false"),
+    ("browser.region.update.enabled", "false"),
+    ("browser.newtabpage.activity-stream.feeds.telemetry", "false"),
+    ("browser.ping-centre.telemetry", "false"),
+    ("browser.urlbar.suggest.quicksuggest.sponsored", "false"),
+    ("browser.urlbar.suggest.quicksuggest.nonsponsored", "false"),
+    ("browser.promo.focus.enabled", "false"),
+    ("browser.promo.pin.enabled", "false"),
     ("browser.startup.upgradeDialog.enabled", "false"),
     ("browser.startup.firstrunSkipsHomepage", "true"),
     ("startup.homepage_override_url", "\"\""),
@@ -93,7 +106,7 @@ pub fn preparer_profil(profil: &Path) -> std::io::Result<()> {
 }
 
 /// Change quand la façon de renommer le moteur change : force une nouvelle copie.
-const REVISION_MARQUE: &str = "5";
+const REVISION_MARQUE: &str = "6";
 const NOM_MOTEUR: &str = "TrumpTrumpGo-moteur.exe";
 const MARQUE: &str = "TrumpTrumpGo";
 /// Fichiers de la copie qui permettraient au moteur de se modifier ou de se déclarer navigateur par défaut.

@@ -6,24 +6,45 @@
     font-weight: 100 900;
   }
   :root {
-    --ttg-accent: #ee6a2c;
+    --ttg-accent: #2f7cf6; --ttg-jaune: #fbbf24;
     --in-content-page-background: #f6f6f8 !important;
     --in-content-box-background: #ffffff !important;
     --in-content-box-border-color: rgba(20, 22, 35, .09) !important;
     --in-content-border-color: rgba(20, 22, 35, .12) !important;
     --in-content-accent-color: var(--ttg-accent) !important;
     --in-content-primary-button-background: var(--ttg-accent) !important;
-    --in-content-primary-button-background-hover: #d85a1f !important;
-    --in-content-primary-button-background-active: #c04f1a !important;
+    --in-content-primary-button-background-hover: #1f66dc !important;
+    --in-content-primary-button-background-active: #1a56bb !important;
     --in-content-primary-button-text-color: #ffffff !important;
     --in-content-primary-button-text-color-hover: #ffffff !important;
     --in-content-link-color: var(--ttg-accent) !important;
-    --in-content-link-color-hover: #d85a1f !important;
+    --in-content-link-color-hover: #1f66dc !important;
     --in-content-focus-outline-color: var(--ttg-accent) !important;
     --focus-outline-color: var(--ttg-accent) !important;
     --in-content-button-border-radius: 999px !important;
     --in-content-box-border-radius: 16px !important;
     --newtab-background-color: #f6f6f8 !important;
+    /* Remplace le violet de Firefox par le bleu, avec du jaune pour les alertes et favoris */
+    --color-accent-primary: var(--ttg-accent) !important;
+    --color-accent-primary-hover: #1f66dc !important;
+    --color-accent-primary-active: #1a56bb !important;
+    --button-background-color-primary: var(--ttg-accent) !important;
+    --button-background-color-primary-hover: #1f66dc !important;
+    --button-background-color-primary-active: #1a56bb !important;
+    --button-text-color-primary: #ffffff !important;
+    --link-color: var(--ttg-accent) !important;
+    --link-color-hover: #1f66dc !important;
+    --link-color-active: #1a56bb !important;
+    --text-color-accent-primary: var(--ttg-accent) !important;
+    --icon-color-accent-primary: var(--ttg-accent) !important;
+    --border-color-interactive-selected: var(--ttg-accent) !important;
+    --checkbox-checked-bgcolor: var(--ttg-accent) !important;
+    --background-color-accent: var(--ttg-accent) !important;
+    --in-content-accent-color-active: #1a56bb !important;
+    --in-content-selected-item-background: color-mix(in srgb, var(--ttg-accent) 16%, transparent) !important;
+    --in-content-item-selected: var(--ttg-accent) !important;
+    --warning-yellow: var(--ttg-jaune) !important;
+    --in-content-warning-icon-color: var(--ttg-jaune) !important;
   }
   @media (prefers-color-scheme: dark) {
     :root {
@@ -48,5 +69,8 @@
   textarea { border-radius: 14px !important; }
   moz-card, .card, .category, groupbox, .subcategory { border-radius: 16px !important; }
   .category { border-radius: 12px !important; }
+  .category[selected], .category:hover { color: inherit; }
+  .category[selected] { background-color: color-mix(in srgb, var(--ttg-accent) 18%, transparent) !important; box-shadow: inset 3px 0 0 var(--ttg-jaune); }
+  #category-sync, #syncGroup, #firefoxAccountCategory, [data-category="paneSync"] { display: none !important; }
   h1, h2, .header-name { font-weight: 650; letter-spacing: -.02em; }
 }

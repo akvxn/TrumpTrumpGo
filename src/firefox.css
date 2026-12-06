@@ -13,7 +13,7 @@
   --ttg-fond: #131418; --ttg-surface: #22242b; --ttg-champ: #1d1f25;
   --ttg-texte: #f0f1f5; --ttg-discret: #9a9eb0;
   --ttg-bord: rgba(255, 255, 255, .09); --ttg-survol: rgba(255, 255, 255, .08);
-  --ttg-accent: #ee6a2c;
+  --ttg-accent: #2f7cf6; --ttg-jaune: #fbbf24;
   --ttg-ombre: 0 1px 2px rgba(0, 0, 0, .4), 0 0 0 1px rgba(255, 255, 255, .06);
   --ttg-ombre-flottante: 0 12px 40px rgba(0, 0, 0, .55), 0 0 0 1px rgba(255, 255, 255, .08);
 }
@@ -50,6 +50,11 @@
   --toolbarbutton-border-radius: 999px !important;
   --toolbarbutton-inner-padding: 8px !important;
   --focus-outline-color: var(--ttg-accent) !important;
+  --toolbarbutton-icon-fill: var(--ttg-texte) !important;
+  --toolbarbutton-icon-fill-attention: var(--ttg-accent) !important;
+  --urlbar-icon-fill-opacity: .75 !important;
+  --tab-attention-icon-color: var(--ttg-jaune) !important;
+  --lwt-tab-line-color: transparent !important;
   --urlbar-box-bgcolor: var(--ttg-champ) !important;
   --urlbar-box-hover-bgcolor: var(--ttg-survol) !important;
   --urlbar-box-focus-bgcolor: var(--ttg-surface) !important;
@@ -92,8 +97,9 @@
 .tab-close-button { border-radius: 999px !important; opacity: 0; transition: opacity .12s; }
 .tabbrowser-tab:hover .tab-close-button, .tabbrowser-tab[selected] .tab-close-button { opacity: .7; }
 .tab-close-button:hover { opacity: 1 !important; background: var(--ttg-survol) !important; }
-.tab-throbber[busy], .tab-throbber[progress] { color: var(--ttg-accent) !important; }
-.tab-progress-container, #tab-loading-burst { color: var(--ttg-accent) !important; accent-color: var(--ttg-accent); }
+.tab-throbber[busy], .tab-throbber[progress] { color: var(--ttg-jaune) !important; }
+.tab-progress-container, #tab-loading-burst { color: var(--ttg-jaune) !important; accent-color: var(--ttg-jaune); }
+#star-button-box[starred] #star-button, #star-button[starred] { fill: var(--ttg-jaune) !important; color: var(--ttg-jaune) !important; }
 #tabs-newtab-button, #new-tab-button { border-radius: 999px !important; }
 .tabbrowser-tab::after, .tabbrowser-tab::before { display: none !important; }
 
@@ -123,6 +129,7 @@ menupopup, panel[type="arrow"] > .panel-arrowcontainer > .panel-arrowcontent { b
 menuitem, menu, .subviewbutton { border-radius: 10px !important; }
 
 /* On enlève ce qui encombre : il reste adresse, onglets et quelques boutons */
+#PanelUI-fxa-menu, #appMenu-fxa-container, #appMenu-fxa-label2, #sync-button, #fxa-toolbar-menu-button, #PanelUI-fxa-menu-vpn-button, #appMenu-account-container,
 #firefox-view-button, #sidebar-button, #pocket-button, #fxa-toolbar-menu-button, #alltabs-button,
 #ml-suggested-tab-group-button, #unified-extensions-button, #personal-bookmarks, #PersonalToolbar,
 #home-button, #reader-mode-button, #pageActionButton, #identity-box .identity-box-button label,
