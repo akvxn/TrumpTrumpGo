@@ -717,8 +717,7 @@ fn dossier(variable: &str) -> PathBuf {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let retard = if std::env::args().any(|a| a == "--webview2") { 300 } else { 4000 };
-    let son = gecko::jouer_demarrage(&dossier("APPDATA"), retard);
+    let son = gecko::jouer_demarrage(&dossier("APPDATA"), !std::env::args().any(|a| a == "--webview2"));
     // Par défaut : moteur Gecko (Firefox). `--webview2` garde l'ancien moteur Chromium.
     if !std::env::args().any(|argument| argument == "--webview2") {
         return gecko::lancer(&dossier("LOCALAPPDATA"), son).map_err(Into::into);

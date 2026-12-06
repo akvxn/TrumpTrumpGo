@@ -383,34 +383,144 @@ mod fenetres {
         pids
     }
 
-    /// Joue un son (mp3, wav...) sans bloquer le démarrage. Les erreurs sont notées dans `son.txt` à côté du fichier.
-    pub fn jouer(chemin: std::path::PathBuf, retard_ms: u64) -> std::thread::JoinHandle<()> {
-        use windows_sys::Win32::Media::Multimedia::{mciGetErrorStringW, mciSendStringW};
+    unsafe extern "system" fn chercher_visible(fenetre: HWND, parametre: LPARAM) -> BOOL {
+        use windows_sys::Win32::UI::WindowsAndMessaging::IsWindowVisible;
+        let contexte = &mut *(parametre as *mut (Vec<u32>, bool));
+        let mut pid = 0;
+        GetWindowThreadProcessId(fenetre, &mut pid);
+        if contexte.0.contains(&pid) && IsWindowVisible(fenetre) != 0 {
+            contexte.1 = true;
+            return 0;
+        }
+        1
+    }
+
+    /// Vrai quand une fenêtre visible du moteur existe : le lancement est terminé.
+    fn fenetre_moteur_visible() -> bool {
+        let mut contexte = (pids_moteur(super::NOM_MOTEUR), false);
+        if !contexte.0.is_empty() {
+            unsafe { EnumWindows(Some(chercher_visible), &mut contexte as *mut (Vec<u32>, bool) as LPARAM) };
+        }
+        contexte.1
+    }
+
+    /// Joue le son une seule fois, sur la sortie par défaut de Windows, quand la fenêtre du navigateur est affichée.
+    /// Avec `attendre_moteur` faux (ancien mode), joue juste après un court délai. Le journal est dans `son.txt`.
+    pub fn jouer(chemin: std::path::PathBuf, attendre_moteur: bool) -> std::thread::JoinHandle<()> {
         std::thread::spawn(move || {
-            // Un casque ou une enceinte qui se réveille avale le début du son : on attend que la fenêtre soit là.
-            std::thread::sleep(std::time::Duration::from_millis(retard_ms));
-            let mut journal = String::new();
-            let mut commande = |texte: &str| -> bool {
-                let w: Vec<u16> = texte.encode_utf16().chain(Some(0)).collect();
-                let code = unsafe { mciSendStringW(w.as_ptr(), std::ptr::null_mut(), 0, std::ptr::null_mut()) };
-                if code != 0 {
-                    let mut tampon = [0u16; 256];
-                    unsafe { mciGetErrorStringW(code, tampon.as_mut_ptr(), 256) };
-                    let fin = tampon.iter().position(|&c| c == 0).unwrap_or(0);
-                    journal.push_str(&format!("{texte} -> {code} {}\n", String::from_utf16_lossy(&tampon[..fin])));
-                }
-                code == 0
-            };
+            let journal_chemin = chemin.with_file_name("son.txt");
             let debut = std::time::Instant::now();
-            if commande(&format!("open \"{}\" type mpegvideo alias ttgson", chemin.display())) {
-                commande("play ttgson wait");
+            let mut journal = String::new();
+            let mut noter = |ligne: String| {
+                journal.push_str(&format!("[{:>5} ms] {ligne}\n", debut.elapsed().as_millis()));
+                let _ = std::fs::write(&journal_chemin, &journal);
+            };
+            if attendre_moteur {
+                // Moteur déjà ouvert : c'est une nouvelle fenêtre, pas un lancement, donc pas de son.
+                if !pids_moteur(super::NOM_MOTEUR).is_empty() {
+                    noter("moteur deja ouvert : pas de son".into());
+                    return;
+                }
+                noter("attente de la fenetre du navigateur".into());
+                let limite = std::time::Instant::now() + std::time::Duration::from_secs(90);
+                while !fenetre_moteur_visible() && std::time::Instant::now() < limite {
+                    std::thread::sleep(std::time::Duration::from_millis(100));
+                }
+                noter("fenetre affichee".into());
             }
-            commande("close ttgson"); // toujours : sinon le périphérique audio reste ouvert
-            journal.push_str(&format!("duree totale : {} ms\n", debut.elapsed().as_millis()));
-            if !journal.is_empty() {
-                let _ = std::fs::write(chemin.with_file_name("son.txt"), journal);
+            // Un casque ou une enceinte qui se réveille avale le début du son.
+            std::thread::sleep(std::time::Duration::from_millis(700));
+            match decoder_mp3(&chemin) {
+                Err(e) => noter(format!("decodage impossible : {e}")),
+                Ok((canaux, frequence, pcm)) => {
+                    noter(format!("decode : {canaux} canaux, {frequence} Hz, {} echantillons", pcm.len()));
+                    match lire_pcm(canaux, frequence, &pcm) {
+                        Ok(()) => noter("lecture terminee".into()),
+                        Err(e) => noter(format!("lecture impossible : {e}")),
+                    }
+                }
             }
         })
+    }
+    /// Décode un mp3 en PCM 16 bits entrelacé : (canaux, fréquence, échantillons).
+    fn decoder_mp3(chemin: &std::path::Path) -> Result<(u16, u32, Vec<i16>), String> {
+        use symphonia::core::{audio::SampleBuffer, codecs::DecoderOptions, formats::FormatOptions, io::MediaSourceStream, meta::MetadataOptions, probe::Hint};
+        let fichier = std::fs::File::open(chemin).map_err(|e| e.to_string())?;
+        let flux = MediaSourceStream::new(Box::new(fichier), Default::default());
+        let mut indice = Hint::new();
+        indice.with_extension("mp3");
+        let sonde = symphonia::default::get_probe()
+            .format(&indice, flux, &FormatOptions::default(), &MetadataOptions::default())
+            .map_err(|e| e.to_string())?;
+        let mut format = sonde.format;
+        let piste = format.default_track().ok_or("aucune piste audio")?;
+        let id = piste.id;
+        let mut decodeur = symphonia::default::get_codecs()
+            .make(&piste.codec_params, &DecoderOptions::default())
+            .map_err(|e| e.to_string())?;
+        let (mut canaux, mut frequence, mut pcm) = (2u16, 44100u32, Vec::new());
+        while let Ok(paquet) = format.next_packet() {
+            if paquet.track_id() != id {
+                continue;
+            }
+            if let Ok(tampon) = decodeur.decode(&paquet) {
+                let spec = *tampon.spec();
+                canaux = spec.channels.count() as u16;
+                frequence = spec.rate;
+                let mut echantillons = SampleBuffer::<i16>::new(tampon.capacity() as u64, spec);
+                echantillons.copy_interleaved_ref(tampon);
+                pcm.extend_from_slice(echantillons.samples());
+            }
+        }
+        if pcm.is_empty() {
+            return Err("fichier vide".into());
+        }
+        Ok((canaux, frequence, pcm))
+    }
+
+    /// Joue le PCM sur la sortie par défaut de Windows (waveOut) et attend la fin, 15 secondes au plus.
+    fn lire_pcm(canaux: u16, frequence: u32, pcm: &[i16]) -> Result<(), String> {
+        use windows_sys::Win32::Media::Audio::{
+            waveOutClose, waveOutOpen, waveOutPrepareHeader, waveOutReset, waveOutUnprepareHeader, waveOutWrite, HWAVEOUT, WAVEFORMATEX, WAVEHDR,
+            WAVE_FORMAT_PCM, WAVE_MAPPER,
+        };
+        const WHDR_DONE: u32 = 1;
+        let format = WAVEFORMATEX {
+            wFormatTag: WAVE_FORMAT_PCM as u16,
+            nChannels: canaux,
+            nSamplesPerSec: frequence,
+            nAvgBytesPerSec: frequence * canaux as u32 * 2,
+            nBlockAlign: canaux * 2,
+            wBitsPerSample: 16,
+            cbSize: 0,
+        };
+        unsafe {
+            let mut sortie: HWAVEOUT = std::mem::zeroed();
+            let code = waveOutOpen(&mut sortie, WAVE_MAPPER, &format, 0, 0, 0);
+            if code != 0 {
+                return Err(format!("waveOutOpen : code {code}"));
+            }
+            let mut entete: WAVEHDR = std::mem::zeroed();
+            entete.lpData = pcm.as_ptr() as *mut u8;
+            entete.dwBufferLength = (pcm.len() * 2) as u32;
+            let taille = std::mem::size_of::<WAVEHDR>() as u32;
+            let mut resultat = Ok(());
+            if waveOutPrepareHeader(sortie, &mut entete, taille) != 0 || waveOutWrite(sortie, &mut entete, taille) != 0 {
+                resultat = Err("ecriture refusee".to_string());
+            } else {
+                let limite = std::time::Instant::now() + std::time::Duration::from_secs(15);
+                while std::ptr::read_volatile(std::ptr::addr_of!(entete.dwFlags)) & WHDR_DONE == 0 && std::time::Instant::now() < limite {
+                    std::thread::sleep(std::time::Duration::from_millis(50));
+                }
+                if std::ptr::read_volatile(std::ptr::addr_of!(entete.dwFlags)) & WHDR_DONE == 0 {
+                    resultat = Err("la lecture ne se termine pas (15 s)".to_string());
+                }
+            }
+            waveOutReset(sortie);
+            waveOutUnprepareHeader(sortie, &mut entete, taille);
+            waveOutClose(sortie);
+            resultat
+        }
     }
     pub fn erreur(message: &str) {
         let texte: Vec<u16> = message.encode_utf16().chain(Some(0)).collect();
@@ -420,13 +530,17 @@ mod fenetres {
 }
 
 /// Son joué au lancement : `demarrage.mp3` dans le dossier des réglages (il reste sur ton PC, hors de GitHub).
-pub fn jouer_demarrage(reglages: &Path, retard_ms: u64) -> Option<std::thread::JoinHandle<()>> {
-    let fichier = reglages.join("demarrage.mp3");
+pub fn jouer_demarrage(reglages: &Path, attendre_moteur: bool) -> Option<std::thread::JoinHandle<()>> {
+    // Dans le dossier des réglages, ou à côté de l'exécutable.
+    let a_cote = std::env::current_exe().ok().and_then(|exe| exe.parent().map(|d| d.join("demarrage.mp3")));
+    let fichier = [Some(reglages.join("demarrage.mp3")), a_cote].into_iter().flatten().find(|f| f.is_file())?;
     #[cfg(windows)]
-    if fichier.is_file() {
-        return Some(fenetres::jouer(fichier, retard_ms));
+    return Some(fenetres::jouer(fichier, attendre_moteur));
+    #[cfg(not(windows))]
+    {
+        let _ = (fichier, attendre_moteur);
+        None
     }
-    None
 }
 
 /// Lance le moteur et reste en veille légère pour lui garder l'icône TrumpTrumpGo.
