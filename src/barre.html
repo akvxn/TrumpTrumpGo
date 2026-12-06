@@ -31,7 +31,14 @@
   .onglet.charge .titre::before { content: ""; display: inline-block; width: 7px; height: 7px;
            margin-right: 7px; border-radius: 50%; background: var(--accent); }
   #nouvel { width: 30px; height: 30px; margin-bottom: 2px; }
-  #outils { flex: 1; display: flex; align-items: center; gap: 4px; padding: 0 12px;
+  #bandeau { flex: 1; display: flex; align-items: center; gap: 8px; padding: 0 16px; min-width: 0;
+            border-top: 1px solid var(--bord); background: var(--fond); white-space: nowrap; }
+  #bandeau[hidden] { display: none; }
+  #bandeau span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  #bandeau button { height: 30px; max-width: 240px; padding: 0 12px; overflow: hidden; text-overflow: ellipsis;
+            border: 1px solid var(--bord); border-radius: 8px; background: var(--surface); }
+  #bandeau button.principal { background: var(--accent); border-color: var(--accent); color: #fff; }
+  #outils { height: 58px; flex: none; display: flex; align-items: center; gap: 4px; padding: 0 12px;
             background: var(--surface); border-top: 1px solid var(--bord); margin-top: -1px; }
   .bouton { width: 36px; height: 36px; flex: none; display: grid; place-items: center; border: 0;
             border-radius: 10px; background: transparent; transition: background .15s, transform .1s; }
@@ -82,10 +89,13 @@
     <input id="adresse" spellcheck="false" autocomplete="off" aria-label="Adresse ou recherche"
            placeholder="Rechercher avec DuckDuckGo ou saisir une adresse">
   </form>
-  <button class="bouton" data-cmd="parametres" id="reglages" title="Paramètres" aria-label="Paramètres">
+  <button class="bouton" data-cmd="coffre" id="coffre" title="Coffre-fort" aria-label="Coffre-fort">
+    <svg viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M14 9l2 2"/></svg></button>
+  <button class="bouton" data-cmd="parametres" id="parametres" title="Paramètres" aria-label="Paramètres">
     <svg viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/>
       <circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg></button>
   </div>
+  <div id="bandeau" hidden></div>
   <div id="progres"></div>
 <script>
   const champ = document.getElementById("adresse");
@@ -156,6 +166,36 @@
       ? '<svg viewBox="0 0 12 12"><rect x="1.5" y="3.5" width="7" height="7"/><path d="M3.5 3.5v-2h7v7h-2"/></svg>'
       : '<svg viewBox="0 0 12 12"><rect x="1.5" y="1.5" width="9" height="9"/></svg>';
   }
+  // textContent partout : un identifiant ou une adresse n'est jamais interprété comme du HTML.
+  function afficherBandeau(info) {
+    const bandeau = document.getElementById("bandeau");
+    bandeau.hidden = !info;
+    if (!info) return bandeau.replaceChildren();
+    const texte = document.createElement("span");
+    const bouton = (libelle, commande, principal) => {
+      const b = document.createElement("button");
+      b.textContent = libelle;
+      if (principal) b.className = "principal";
+      b.addEventListener("click", () => window.ipc.postMessage(commande));
+      return b;
+    };
+    if (info.type === "enregistrer") {
+      texte.textContent = (info.maj ? "Mettre à jour" : "Enregistrer") + " le mot de passe de "
+        + (info.utilisateur || "ce compte") + " pour " + info.site + " ?";
+      bandeau.replaceChildren(texte,
+        bouton(info.maj ? "Mettre à jour" : "Enregistrer", "enregistrer", true),
+        bouton("Non merci", "ignorer"));
+    } else {
+      texte.textContent = "Remplir avec le coffre-fort :";
+      bandeau.replaceChildren(texte,
+        ...info.comptes.slice(0, 3).map(c =>
+          bouton("Remplir " + (c.utilisateur || "le mot de passe"), "remplir:" + c.id, true)),
+        bouton("Masquer", "ignorer"));
+    }
+  }
+  function echecEnregistrement() {
+    document.querySelector("#bandeau span").textContent = "Impossible d'enregistrer dans le coffre.";
+  }
   function afficherOnglets(liste) {
     document.getElementById("onglets").replaceChildren(...liste.map(creerOnglet));
   }
@@ -172,8 +212,8 @@
     void barre.offsetWidth;  // relance l'animation
     barre.className = enCours ? "actif" : "fini";
   }
-  function reglagesOuverts(ouverts) {
-    document.getElementById("reglages").classList.toggle("actif", ouverts);
+  function panneauOuvert(nom, ouvert) {
+    document.getElementById(nom).classList.toggle("actif", ouvert);
   }
   function appliquer(p) {
     document.documentElement.dataset.theme = p.theme;

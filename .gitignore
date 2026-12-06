@@ -1,4 +1,8 @@
 /target
 /dist
+# Prototype Servo : pas publie pour le moment
+/servo-experimental
+# Ne jamais publier d'export de mots de passe
+*.csv
 .env
 .claude/settings.local.json

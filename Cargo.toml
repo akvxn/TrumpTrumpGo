@@ -1,6 +1,6 @@
 [package]
 name = "trumptrumpgo"
-version = "0.3.0"
+version = "0.4.0"
 edition = "2021"
 description = "Un petit navigateur web en Rust avec DuckDuckGo comme moteur de recherche"
 license = "MIT"
@@ -12,6 +12,9 @@ tao = "0.34"
 url = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+csv = "1"
+arboard = { version = "3.4", default-features = false }
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }
 
 [build-dependencies]
 winresource = "0.1"

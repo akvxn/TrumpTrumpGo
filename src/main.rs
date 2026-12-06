@@ -2,11 +2,13 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod adresse;
+mod coffre;
 mod onglets;
 mod parametres;
 
 use std::path::PathBuf;
 
+use arboard::SetExtWindows;
 use serde::Deserialize;
 use tao::{
     dpi::{LogicalPosition, LogicalSize},
@@ -19,17 +21,24 @@ use wry::{
     http::Request, PageLoadEvent, Rect, WebContext, WebView, WebViewBuilder, WebViewExtWindows,
 };
 
-use onglets::{Onglet, Resume};
+use coffre::{Bilan, Coffre, Situation};
+use onglets::{Compte, Onglet, Resume, Saisie};
 use parametres::{Parametres, Theme};
 
 /// Barre de titre (onglets et boutons de fenêtre) et barre d'outils.
 const HAUTEUR_BARRE: f64 = 98.0;
+/// Bandeau des mots de passe, affiché seulement au besoin.
+const HAUTEUR_BANDEAU: f64 = 44.0;
+const REMPLIR: &str = include_str!("remplir.js");
 const NOM: &str = "TrumpTrumpGo";
 const STYLE: &str = include_str!("theme.css");
 
 enum Action {
     Barre(String),
     Reglages(String),
+    Coffre(String),
+    /// Message d'une page web : onglet, adresse réelle de la page, contenu.
+    Page(u32, String, String),
     Chargement(u32, bool, String),
     Titre(u32, String),
     NouvelleFenetre(String),
@@ -45,19 +54,57 @@ enum Message {
     Fermer,
 }
 
+/// Messages envoyés par la page du coffre.
+#[derive(Deserialize)]
+#[serde(tag = "action", rename_all = "lowercase")]
+enum Demande {
+    Pret,
+    Ajouter { site: String, utilisateur: String, mot_de_passe: String },
+    Supprimer { id: u32 },
+    Copier { id: u32, mdp: bool },
+    Importer { contenu: String },
+    Fermer,
+}
+
+/// Seuls messages qu'une page web peut envoyer.
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "lowercase")]
+enum MessagePage {
+    Champ { present: bool },
+    Saisie { utilisateur: String, mot_de_passe: String },
+}
+
+/// Contenu du bandeau.
+#[derive(serde::Serialize)]
+#[serde(tag = "type", rename_all = "lowercase")]
+enum Bandeau<'a> {
+    Enregistrer { site: &'a str, utilisateur: &'a str, maj: bool },
+    Remplir { comptes: &'a [Compte] },
+}
+
+/// Page interne affichée à la place de l'onglet.
+#[derive(Clone, Copy, PartialEq)]
+enum Panneau {
+    Reglages,
+    Coffre,
+}
+
 struct Navigateur {
     barre: WebView,
     onglets: Vec<Onglet>,
     actif: usize,
     prochain_id: u32,
     reglages: WebView,
+    vue_coffre: WebView,
     // Le contexte et la fenêtre sont déclarés après les vues, pour être détruits après elles.
     contexte: WebContext,
     fenetre: Window,
     envoi: EventLoopProxy<Action>,
     parametres: Parametres,
     fichier: PathBuf,
-    reglages_ouverts: bool,
+    fichier_coffre: PathBuf,
+    panneau: Option<Panneau>,
+    hauteur_barre: f64,
 }
 
 impl Navigateur {
@@ -74,16 +121,21 @@ impl Navigateur {
         self.prochain_id += 1;
         let vue = creer_page(&mut self.contexte, &self.fenetre, &self.envoi, id, url)?;
         appliquer_a_la_page(&vue, &self.parametres)?;
-        self.onglets.push(Onglet { id, vue, titre: String::new(), chargement: true });
+        self.onglets.push(Onglet {
+            id,
+            vue,
+            titre: String::new(),
+            chargement: true,
+            comptes: Vec::new(),
+            saisie: None,
+        });
         self.activer(self.onglets.len() - 1)
     }
 
     fn activer(&mut self, position: usize) -> wry::Result<()> {
         self.actif = position;
-        if self.reglages_ouverts {
-            self.reglages_ouverts = false;
-            self.reglages.set_visible(false)?;
-            self.barre.evaluate_script("reglagesOuverts(false)")?;
+        if self.panneau.is_some() {
+            self.afficher_panneau(None)?;
         }
         for (i, onglet) in self.onglets.iter().enumerate() {
             onglet.vue.set_visible(i == position)?;
@@ -102,7 +154,7 @@ impl Navigateur {
         }
         self.onglets.remove(position);
         let suivant = onglets::actif_apres_fermeture(self.actif, position, self.onglets.len());
-        if self.reglages_ouverts {
+        if self.panneau.is_some() {
             self.actif = suivant;
             self.actualiser_barre()?;
         } else {
@@ -112,7 +164,7 @@ impl Navigateur {
     }
 
     /// Redessine les onglets, l'adresse et le titre de la fenêtre.
-    fn actualiser_barre(&self) -> wry::Result<()> {
+    fn actualiser_barre(&mut self) -> wry::Result<()> {
         let liste: Vec<Resume> = self
             .onglets
             .iter()
@@ -136,16 +188,121 @@ impl Navigateur {
             "afficherOnglets({}); afficherAdresse({})",
             json(&liste),
             json(&url)
+        ))?;
+        self.actualiser_bandeau()
+    }
+
+    /// Affiche ou masque le bandeau des mots de passe pour l'onglet actif.
+    fn actualiser_bandeau(&mut self) -> wry::Result<()> {
+        let onglet = &self.onglets[self.actif];
+        let bandeau = if self.panneau.is_some() {
+            None
+        } else if let Some(s) = &onglet.saisie {
+            Some(Bandeau::Enregistrer {
+                site: &s.origine,
+                utilisateur: &s.utilisateur,
+                maj: s.mise_a_jour,
+            })
+        } else if !onglet.comptes.is_empty() {
+            Some(Bandeau::Remplir { comptes: &onglet.comptes })
+        } else {
+            None
+        };
+        let hauteur = HAUTEUR_BARRE + if bandeau.is_some() { HAUTEUR_BANDEAU } else { 0.0 };
+        let script = format!("afficherBandeau({})", json(&bandeau));
+        if hauteur != self.hauteur_barre {
+            self.hauteur_barre = hauteur;
+            self.redimensionner()?;
+        }
+        self.barre.evaluate_script(&script)
+    }
+
+    fn comptes_pour(&self, origine: &str) -> Vec<Compte> {
+        let Ok(coffre) = Coffre::ouvrir(self.fichier_coffre.clone()) else {
+            return Vec::new();
+        };
+        coffre
+            .correspondants(origine)
+            .into_iter()
+            .map(|e| Compte { id: e.id, utilisateur: e.utilisateur.clone() })
+            .collect()
+    }
+
+    /// Une page ne peut que signaler un formulaire : rien ne lui est renvoyé sans clic.
+    fn message_page(&mut self, id: u32, adresse: &str, texte: &str) -> wry::Result<()> {
+        let (Some(position), Some(origine), Ok(message)) = (
+            self.position(id),
+            coffre::origine_page(adresse),
+            serde_json::from_str::<MessagePage>(texte),
+        ) else {
+            return Ok(());
+        };
+        match message {
+            MessagePage::Champ { present } => {
+                self.onglets[position].comptes =
+                    if present { self.comptes_pour(&origine) } else { Vec::new() };
+            }
+            MessagePage::Saisie { utilisateur, mot_de_passe } => {
+                let Ok(coffre) = Coffre::ouvrir(self.fichier_coffre.clone()) else {
+                    return Ok(());
+                };
+                let situation = coffre.situation(&origine, &utilisateur, &mot_de_passe);
+                self.onglets[position].saisie = (!mot_de_passe.is_empty()
+                    && situation != Situation::Connu)
+                    .then(|| Saisie {
+                        mise_a_jour: situation != Situation::Nouveau,
+                        origine,
+                        utilisateur,
+                        mot_de_passe,
+                    });
+            }
+        }
+        self.actualiser_bandeau()
+    }
+
+    fn enregistrer_saisie(&mut self) -> wry::Result<()> {
+        let Some(saisie) = self.onglets[self.actif].saisie.take() else {
+            return Ok(());
+        };
+        let resultat = Coffre::ouvrir(self.fichier_coffre.clone()).and_then(|mut c| {
+            c.enregistrer_saisie(&saisie.origine, &saisie.utilisateur, &saisie.mot_de_passe)
+        });
+        if resultat.is_err() {
+            // La proposition reste affichée pour pouvoir réessayer.
+            self.onglets[self.actif].saisie = Some(saisie);
+            self.actualiser_bandeau()?;
+            return self.barre.evaluate_script("echecEnregistrement()");
+        }
+        self.actualiser_bandeau()
+    }
+
+    /// Remplit la page affichée, seulement si le compte appartient bien à son adresse.
+    fn remplir(&self, id: u32) -> wry::Result<()> {
+        let Some(origine) = coffre::origine_page(&self.page().url()?) else {
+            return Ok(());
+        };
+        let Ok(coffre) = Coffre::ouvrir(self.fichier_coffre.clone()) else {
+            return Ok(());
+        };
+        let Some(e) = coffre.correspondants(&origine).into_iter().find(|e| e.id == id) else {
+            return Ok(());
+        };
+        self.page().evaluate_script(&format!(
+            "{REMPLIR}({}, {}, {})",
+            json(&origine),
+            json(&e.utilisateur),
+            json(&e.mot_de_passe)
         ))
     }
 
     fn redimensionner(&self) -> wry::Result<()> {
-        let (zone_barre, zone_page) = zones(&self.fenetre);
+        let (zone_barre, zone_page) = zones(&self.fenetre, self.hauteur_barre);
         self.barre.set_bounds(zone_barre)?;
         for onglet in &self.onglets {
             onglet.vue.set_bounds(zone_page)?;
         }
         self.reglages.set_bounds(zone_page)?;
+        self.vue_coffre.set_bounds(zone_page)?;
         self.signaler_agrandissement()
     }
 
@@ -155,24 +312,106 @@ impl Navigateur {
             .evaluate_script(&format!("fenetreAgrandie({})", self.fenetre.is_maximized()))
     }
 
-    fn afficher_reglages(&mut self, ouvrir: bool) -> wry::Result<()> {
-        self.reglages_ouverts = ouvrir;
-        if ouvrir {
-            self.reglages.evaluate_script(&format!("remplir({})", json(&self.parametres)))?;
+    fn afficher_panneau(&mut self, panneau: Option<Panneau>) -> wry::Result<()> {
+        self.panneau = panneau;
+        match panneau {
+            Some(Panneau::Reglages) => self
+                .reglages
+                .evaluate_script(&format!("remplir({})", json(&self.parametres)))?,
+            Some(Panneau::Coffre) => {
+                self.vue_coffre.evaluate_script("effacerSaisies()")?;
+                self.actualiser_coffre()?;
+            }
+            None => {}
         }
-        self.reglages.set_visible(ouvrir)?;
-        self.page().set_visible(!ouvrir)?;
-        if ouvrir {
-            self.reglages.focus()?;
+        self.reglages.set_visible(panneau == Some(Panneau::Reglages))?;
+        self.vue_coffre.set_visible(panneau == Some(Panneau::Coffre))?;
+        self.page().set_visible(panneau.is_none())?;
+        match panneau {
+            Some(Panneau::Reglages) => self.reglages.focus()?,
+            Some(Panneau::Coffre) => self.vue_coffre.focus()?,
+            None => {}
         }
-        self.barre.evaluate_script(&format!("reglagesOuverts({ouvrir})"))
+        self.barre.evaluate_script(&format!(
+            "panneauOuvert('parametres', {}); panneauOuvert('coffre', {})",
+            panneau == Some(Panneau::Reglages),
+            panneau == Some(Panneau::Coffre)
+        ))?;
+        self.actualiser_bandeau()
     }
 
+    fn basculer(&mut self, panneau: Panneau) -> wry::Result<()> {
+        let ouvrir = (self.panneau != Some(panneau)).then_some(panneau);
+        self.afficher_panneau(ouvrir)
+    }
+
+    /// Le coffre est relu à chaque fois : rien ne reste déchiffré en mémoire.
+    fn actualiser_coffre(&self) -> wry::Result<()> {
+        match Coffre::ouvrir(self.fichier_coffre.clone()) {
+            Ok(coffre) => self
+                .vue_coffre
+                .evaluate_script(&format!("remplir({})", json(&coffre.apercus()))),
+            Err(erreur) => self.message_coffre(&format!("Coffre illisible : {erreur}")),
+        }
+    }
+
+    fn message_coffre(&self, texte: &str) -> wry::Result<()> {
+        self.vue_coffre.evaluate_script(&format!("message({})", json(texte)))
+    }
+
+    fn commande_coffre(&mut self, texte: &str) -> wry::Result<()> {
+        // Le message reçu peut contenir des mots de passe : il n'est jamais journalisé.
+        let Ok(demande) = serde_json::from_str::<Demande>(texte) else {
+            return Ok(());
+        };
+        match demande {
+            Demande::Pret => return self.appliquer_parametres(),
+            Demande::Fermer => return self.afficher_panneau(None),
+            _ => {}
+        }
+        let resultat = Coffre::ouvrir(self.fichier_coffre.clone()).and_then(|mut coffre| {
+            Ok(match demande {
+                Demande::Ajouter { site, utilisateur, mot_de_passe } => {
+                    let bilan = coffre.ajouter(&site, &utilisateur, &mot_de_passe)?;
+                    (resume(&bilan), true)
+                }
+                Demande::Importer { contenu } => (resume(&coffre.importer(&contenu)?), false),
+                Demande::Supprimer { id } => {
+                    coffre.supprimer(id)?;
+                    ("Supprimé.".to_string(), false)
+                }
+                Demande::Copier { id, mdp } => {
+                    let Some(entree) = coffre.trouver(id) else {
+                        return Ok(("Entrée introuvable.".to_string(), false));
+                    };
+                    let valeur = if mdp { &entree.mot_de_passe } else { &entree.utilisateur };
+                    copier(valeur, mdp).map_err(std::io::Error::other)?;
+                    let texte = if mdp {
+                        "Mot de passe copié, effacé du presse-papiers dans 30 secondes."
+                    } else {
+                        "Identifiant copié."
+                    };
+                    (texte.to_string(), false)
+                }
+                Demande::Pret | Demande::Fermer => (String::new(), false),
+            })
+        });
+        self.actualiser_coffre()?;
+        match resultat {
+            Ok((texte, vider)) => {
+                if vider {
+                    self.vue_coffre.evaluate_script("viderAjout()")?;
+                }
+                self.message_coffre(&texte)
+            }
+            Err(erreur) => self.message_coffre(&format!("Échec : {erreur}")),
+        }
+    }
     fn appliquer_parametres(&self) -> wry::Result<()> {
         let (theme_fenetre, theme_web) = themes(self.parametres.theme);
         self.fenetre.set_theme(theme_fenetre);
         let script = format!("appliquer({})", json(&self.parametres));
-        for vue in [&self.barre, &self.reglages] {
+        for vue in [&self.barre, &self.reglages, &self.vue_coffre] {
             vue.set_theme(theme_web)?;
             vue.evaluate_script(&script)?;
         }
@@ -183,8 +422,8 @@ impl Navigateur {
     }
 
     fn aller(&mut self, url: &str) -> wry::Result<()> {
-        if self.reglages_ouverts {
-            self.afficher_reglages(false)?;
+        if self.panneau.is_some() {
+            self.afficher_panneau(None)?;
         }
         self.page().load_url(url)
     }
@@ -215,8 +454,22 @@ impl Navigateur {
             "avance" => self.page().evaluate_script("history.forward()")?,
             "recharger" => self.page().evaluate_script("location.reload()")?,
             "accueil" => self.aller(&adresse::accueil(&self.parametres))?,
-            "parametres" => self.afficher_reglages(!self.reglages_ouverts)?,
+            "parametres" => self.basculer(Panneau::Reglages)?,
+            "coffre" => self.basculer(Panneau::Coffre)?,
             "aller" => self.aller(&adresse::resoudre(valeur, &self.parametres))?,
+            "enregistrer" => self.enregistrer_saisie()?,
+            "ignorer" => {
+                let onglet = &mut self.onglets[self.actif];
+                if onglet.saisie.take().is_none() {
+                    onglet.comptes.clear();
+                }
+                self.actualiser_bandeau()?;
+            }
+            "remplir" => {
+                if let Ok(id) = valeur.parse() {
+                    self.remplir(id)?;
+                }
+            }
             "nouvel" => self.nouvel_onglet(&adresse::accueil(&self.parametres))?,
             "activer" => {
                 if let Some(position) = valeur.parse().ok().and_then(|id| self.position(id)) {
@@ -252,7 +505,7 @@ impl Navigateur {
                 self.page().clear_all_browsing_data()?;
                 self.reglages.evaluate_script("confirmerEffacement()")
             }
-            Ok(Message::Fermer) => self.afficher_reglages(false),
+            Ok(Message::Fermer) => self.afficher_panneau(None),
             Err(erreur) => {
                 eprintln!("Message ignoré : {erreur}");
                 Ok(())
@@ -265,10 +518,15 @@ impl Navigateur {
         match action {
             Action::Barre(commande) => return self.commande_barre(&commande),
             Action::Reglages(message) => self.commande_reglages(&message)?,
+            Action::Coffre(demande) => self.commande_coffre(&demande)?,
+            Action::Page(id, adresse, texte) => self.message_page(id, &adresse, &texte)?,
             Action::Chargement(id, en_cours, url) => {
                 // L'onglet a pu être fermé entre-temps.
                 if let Some(position) = self.position(id) {
                     self.onglets[position].chargement = en_cours;
+                    if en_cours {
+                        self.onglets[position].comptes.clear();
+                    }
                     self.actualiser_barre()?;
                     if position == self.actif {
                         self.barre.evaluate_script(&format!(
@@ -294,7 +552,33 @@ impl Navigateur {
     }
 }
 
-/// Crée la vue d'un onglet. Les pages web n'ont aucun accès aux commandes du navigateur.
+fn resume(bilan: &Bilan) -> String {
+    format!(
+        "{} ajouté(s), {} mis à jour, {} ignoré(s).",
+        bilan.ajoutes, bilan.modifies, bilan.ignores
+    )
+}
+
+/// Copie sans passer par l'historique du presse-papiers ; un secret est effacé après 30 s.
+fn copier(valeur: &str, secret: bool) -> Result<(), arboard::Error> {
+    let mut presse_papiers = arboard::Clipboard::new()?;
+    presse_papiers.set().exclude_from_history().exclude_from_cloud().text(valeur)?;
+    if secret {
+        let valeur = valeur.to_string();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_secs(30));
+            if let Ok(mut p) = arboard::Clipboard::new() {
+                if p.get_text().is_ok_and(|actuel| actuel == valeur) {
+                    let _ = p.clear();
+                }
+            }
+        });
+    }
+    Ok(())
+}
+
+/// Crée la vue d'un onglet. Les pages web n'ont aucun accès aux commandes du navigateur :
+/// leurs messages passent par un canal distinct, limité aux formulaires de connexion.
 fn creer_page(
     contexte: &mut WebContext,
     fenetre: &Window,
@@ -305,9 +589,17 @@ fn creer_page(
     let envoi_chargement = envoi.clone();
     let envoi_titre = envoi.clone();
     let envoi_fenetre = envoi.clone();
+    let envoi_page = envoi.clone();
     WebViewBuilder::with_web_context(contexte)
         .with_url(url)
-        .with_bounds(zones(fenetre).1)
+        .with_bounds(zones(fenetre, HAUTEUR_BARRE).1)
+        .with_initialization_script(include_str!("formulaire.js"))
+        .with_ipc_handler(move |requete: Request<String>| {
+            if requete.body().len() <= 4096 {
+                let adresse = requete.uri().to_string();
+                let _ = envoi_page.send_event(Action::Page(id, adresse, requete.into_body()));
+            }
+        })
         .with_navigation_handler(|url| est_web(&url) || url == "about:blank")
         .with_on_page_load_handler(move |etape, url| {
             let en_cours = matches!(etape, PageLoadEvent::Started);
@@ -346,15 +638,15 @@ fn est_web(url: &str) -> bool {
     url.starts_with("https://") || url.starts_with("http://")
 }
 
-fn zones(fenetre: &Window) -> (Rect, Rect) {
+fn zones(fenetre: &Window, hauteur: f64) -> (Rect, Rect) {
     let taille: LogicalSize<f64> = fenetre.inner_size().to_logical(fenetre.scale_factor());
     let barre = Rect {
         position: LogicalPosition::new(0.0, 0.0).into(),
-        size: LogicalSize::new(taille.width, HAUTEUR_BARRE).into(),
+        size: LogicalSize::new(taille.width, hauteur).into(),
     };
     let page = Rect {
-        position: LogicalPosition::new(0.0, HAUTEUR_BARRE).into(),
-        size: LogicalSize::new(taille.width, (taille.height - HAUTEUR_BARRE).max(0.0)).into(),
+        position: LogicalPosition::new(0.0, hauteur).into(),
+        size: LogicalSize::new(taille.width, (taille.height - hauteur).max(0.0)).into(),
     };
     (barre, page)
 }
@@ -385,9 +677,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with_decorations(false)
         .with_undecorated_shadow(true)
         .build(&boucle)?;
-    let (zone_barre, zone_page) = zones(&fenetre);
+    let (zone_barre, zone_page) = zones(&fenetre, HAUTEUR_BARRE);
 
-    // Seules nos deux pages internes peuvent envoyer des commandes à Rust.
+    // Seules nos pages internes peuvent envoyer des commandes à Rust.
     let envoi = boucle.create_proxy();
     let barre = WebViewBuilder::with_web_context(&mut contexte)
         .with_html(include_str!("barre.html").replace("/*STYLE*/", STYLE))
@@ -407,6 +699,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         })
         .build_as_child(&fenetre)?;
 
+    let envoi_coffre = boucle.create_proxy();
+    let vue_coffre = WebViewBuilder::with_web_context(&mut contexte)
+        .with_html(include_str!("coffre.html").replace("/*STYLE*/", STYLE))
+        .with_bounds(zone_page)
+        .with_visible(false)
+        .with_ipc_handler(move |requete: Request<String>| {
+            let _ = envoi_coffre.send_event(Action::Coffre(requete.into_body()));
+        })
+        .build_as_child(&fenetre)?;
+
     let accueil = adresse::accueil(&parametres);
     let mut navigateur = Navigateur {
         barre,
@@ -414,12 +716,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         actif: 0,
         prochain_id: 1,
         reglages,
+        vue_coffre,
         contexte,
         fenetre,
         envoi: boucle.create_proxy(),
         parametres,
         fichier,
-        reglages_ouverts: false,
+        fichier_coffre: dossier("APPDATA").join("coffre.bin"),
+        panneau: None,
+        hauteur_barre: HAUTEUR_BARRE,
     };
     navigateur.nouvel_onglet(&accueil)?;
 

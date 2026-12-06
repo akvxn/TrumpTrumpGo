@@ -8,6 +8,23 @@ pub struct Onglet {
     pub vue: WebView,
     pub titre: String,
     pub chargement: bool,
+    /// Comptes du coffre proposés pour la page affichée.
+    pub comptes: Vec<Compte>,
+    /// Saisie en attente d'une réponse de l'utilisateur.
+    pub saisie: Option<Saisie>,
+}
+
+#[derive(Serialize, Clone)]
+pub struct Compte {
+    pub id: u32,
+    pub utilisateur: String,
+}
+
+pub struct Saisie {
+    pub origine: String,
+    pub utilisateur: String,
+    pub mot_de_passe: String,
+    pub mise_a_jour: bool,
 }
 
 /// Ce que la barre d'onglets a besoin de savoir.

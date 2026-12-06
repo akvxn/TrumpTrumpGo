@@ -10,6 +10,12 @@ Le logo est une caricature originale.
 - Précédent, suivant, recharger, accueil
 - Onglets intégrés à la barre de titre : bouton « + » pour en ouvrir, croix ou clic molette pour fermer ; les liens
   « nouvelle fenêtre » s'ouvrent dans un nouvel onglet. Fermer le dernier onglet quitte le navigateur
+- Après une connexion, un bandeau propose d'enregistrer le mot de passe ; sur un site connu,
+  il propose de remplir le formulaire. Rien n'est rempli sans clic, et seulement sur le même
+  site en HTTPS. Les connexions en deux étapes ou dans un cadre intégré peuvent ne pas être détectées
+- Coffre à mots de passe local : ajout, copie, import du CSV de Chrome, Edge ou Firefox.
+  Chiffré avec la protection des données de Windows (DPAPI), sans mot de passe maître :
+  tout programme ou personne utilisant votre session Windows peut y accéder. Code non audité
 - Interface moderne, thème clair ou sombre, couleur au choix
 - Paramètres : zoom, page d'accueil, filtre adulte, région des résultats, effacement des données
 
