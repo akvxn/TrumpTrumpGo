@@ -6,6 +6,7 @@ mod coffre;
 mod gecko;
 mod onglets;
 mod parametres;
+mod ressources;
 
 use std::path::PathBuf;
 

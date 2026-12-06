@@ -81,13 +81,14 @@ pub fn preparer_profil(profil: &Path) -> std::io::Result<()> {
 }
 
 /// Change quand la façon de renommer le moteur change : force une nouvelle copie.
-const REVISION_MARQUE: &str = "1";
+const REVISION_MARQUE: &str = "2";
 const NOM_MOTEUR: &str = "TrumpTrumpGo-moteur.exe";
 const MARQUE: &str = "TrumpTrumpGo";
 /// Fichiers de la copie qui permettraient au moteur de se modifier ou de se déclarer navigateur par défaut.
 const A_ECARTER: &[&str] = &[
     "maintenanceservice.exe", "maintenanceservice_installer.exe", "default-browser-agent.exe",
     "updater.exe", "uninstall", "install.log", "installation_telemetry.json", "firefox.exe.sig",
+    "firefox.VisualElementsManifest.xml", "VisualElements", "confused_fox.pdf",
 ];
 
 fn version_firefox(dossier: &Path) -> Option<String> {
@@ -116,7 +117,7 @@ fn copier_dossier(source: &Path, cible: &Path) -> std::io::Result<()> {
 /// Réécrit `omni.ja` en changeant les fichiers de marque (nom affiché dans les fenêtres et les menus).
 fn renommer_omni(omni: &Path) -> Result<(), String> {
     // omni.ja a une disposition particulière que .NET lit sans problème (PowerShell est présent sur Windows).
-    const SCRIPT: &str = r#"
+    const SCRIPT: &str = r##"
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 $z = [IO.Compression.ZipFile]::Open($env:TTG_OMNI, 'Update')
 foreach ($e in @($z.Entries | Where-Object { $_.FullName -match 'branding/brand\.(ftl|properties)$' })) {
@@ -126,16 +127,42 @@ foreach ($e in @($z.Entries | Where-Object { $_.FullName -match 'branding/brand\
   $w = New-Object IO.StreamWriter(($z.CreateEntry($nom)).Open(), (New-Object Text.UTF8Encoding($false)))
   $w.Write(($texte -replace 'Mozilla Firefox', $env:TTG_MARQUE -replace 'Firefox', $env:TTG_MARQUE)); $w.Close()
 }
-$z.Dispose()
-"#;
+Add-Type -AssemblyName System.Drawing
+$icone = [Drawing.Image]::FromFile($env:TTG_ICONE)
+$b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($env:TTG_ICONE))
+$svgLogo = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256"><image width="256" height="256" href="data:image/png;base64,' + $b64 + '"/></svg>'
+$svgTexte = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 64" width="400" height="64"><text x="0" y="48" font-family="Segoe UI, sans-serif" font-size="46" font-weight="700" fill="#ee6a2c">' + $env:TTG_MARQUE + '</text></svg>'
+$motif = '(^|/)([^/]*(fox|wordmark|about-logo|splash-logo|focus-logo)[^/]*|icon(16|32|48|64|128)|about)\.(png|svg)$'
+foreach ($e in @($z.Entries | Where-Object { $_.FullName -match $motif -and $_.FullName -notmatch 'cc-logo|x-logo' })) {
+  $nom = $e.FullName
+  if ($nom -match '\.png$') {
+    $ms = New-Object IO.MemoryStream; $s = $e.Open(); $s.CopyTo($ms); $s.Close()
+    $orig = [Drawing.Image]::FromStream($ms); $l = $orig.Width; $h = $orig.Height; $orig.Dispose()
+    $bmp = New-Object Drawing.Bitmap($l, $h); $g = [Drawing.Graphics]::FromImage($bmp)
+    $g.InterpolationMode = 'HighQualityBicubic'; $g.DrawImage($icone, 0, 0, $l, $h); $g.Dispose()
+    $sortie = New-Object IO.MemoryStream; $bmp.Save($sortie, [Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
+    $octets = $sortie.ToArray()
+  } else {
+    $texte = if ($nom -match 'wordmark') { $svgTexte } else { $svgLogo }
+    $octets = [Text.Encoding]::UTF8.GetBytes($texte)
+  }
+  $e.Delete()
+  $w = ($z.CreateEntry($nom)).Open(); $w.Write($octets, 0, $octets.Length); $w.Close()
+}$z.Dispose()
+"##;
+    let icone = omni.with_extension("logo.png");
+    std::fs::write(&icone, include_bytes!("../assets/icone.png")).map_err(|e| format!("Rebrand impossible : {e}"))?;
     let mut commande = Command::new("powershell.exe");
     commande
         .args(["-NoProfile", "-NonInteractive", "-Command", SCRIPT])
         .env("TTG_OMNI", omni)
-        .env("TTG_MARQUE", MARQUE);
+        .env("TTG_MARQUE", MARQUE)
+        .env("TTG_ICONE", &icone);
     #[cfg(windows)]
     std::os::windows::process::CommandExt::creation_flags(&mut commande, 0x0800_0000); // sans fenêtre
-    let sortie = commande.output().map_err(|e| format!("Rebrand impossible : {e}"))?;
+    let sortie = commande.output().map_err(|e| format!("Rebrand impossible : {e}"));
+    let _ = std::fs::remove_file(&icone);
+    let sortie = sortie?;
     if sortie.status.success() {
         Ok(())
     } else {
@@ -158,6 +185,7 @@ fn installer_moteur(moteur: &Path, profil: &Path) -> Result<PathBuf, String> {
     copier_dossier(&source, moteur).map_err(echec)?;
     std::fs::rename(moteur.join("firefox.exe"), &exe).map_err(echec)?;
     renommer_omni(&moteur.join("browser").join("omni.ja"))?;
+    crate::ressources::copier_identite(&exe)?;
     // Le cache de démarrage contient l'ancienne interface.
     let _ = std::fs::remove_dir_all(profil.join("startupCache"));
     std::fs::write(&marqueur, version).map_err(echec)?;
