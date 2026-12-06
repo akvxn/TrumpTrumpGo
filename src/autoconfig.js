@@ -45,8 +45,22 @@ try {
     cible.appendChild(bouton);
   };
 
+  // Les onglets laissés de côté plus de 3 minutes sont déchargés : leur mémoire est rendue (ils se rechargent au clic).
+  const INACTIF_MS = 3 * 60 * 1000;
+  const endormir = fenetre => {
+    try {
+      const maintenant = Date.now();
+      for (const onglet of fenetre.gBrowser.tabs) {
+        if (onglet.selected || onglet.pinned || onglet.hasAttribute("pending") || onglet.hasAttribute("busy")) continue;
+        if (onglet.hasAttribute("soundplaying") || onglet.hasAttribute("muted")) continue;
+        if (maintenant - (onglet.lastAccessed || maintenant) > INACTIF_MS) fenetre.gBrowser.discardBrowser(onglet, true);
+      }
+    } catch (e) {}
+  };
+
   S.obs.addObserver({
     observe(fenetre) {
+      fenetre.setInterval(() => endormir(fenetre), 60 * 1000);
       ajouterBouton(fenetre);
       appliquer(courant());
     },

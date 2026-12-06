@@ -6,3 +6,7 @@
 *.csv
 .env
 .claude/settings.local.json
+
+# Sons personnels (droits d'auteur) : restent sur ton PC
+*.mp3
+*.wav

@@ -139,3 +139,32 @@ menuitem, menu, .subviewbutton { border-radius: 10px !important; }
 #ipprotection-button, toolbarbutton[id*="vpn" i] { display: none !important; }
 toolbarbutton .toolbarbutton-icon { opacity: .75; }
 toolbarbutton:hover .toolbarbutton-icon { opacity: 1; }
+
+/* Menu hamburger : plus aucune bannière, promotion ni invitation à se connecter */
+#appMenu-menu-message, #appMenu-fxa-signed-out-message, #appMenu-fxa-sign-in-promo, #PanelUI-fxa-menu-message,
+#PanelUI-history-sync-promo, #PanelUI-bookmarks-sync-promo, #menu-history-remote-tabs-promo,
+#menu-bookmarks-remote-tabs-promo, #drag-to-pin-promo-card, #appMenu-update-banner, #appMenu-addon-banners,
+#PanelUI-fxa-menu-sign-in-promo, #info-message-container, #appMenu-fxa-label2, .panel-banner-item {
+  display: none !important;
+}
+
+/* Sélection et survol : dégradé bleu vers jaune (plus aucun violet) */
+menuitem:hover, menuitem[_moz-menuactive], menu[_moz-menuactive], .subviewbutton:not([disabled]):hover,
+.subviewbutton[_moz-menuactive], .subviewbutton:not([disabled]):focus-visible,
+toolbarbutton:not(#ttg-theme):not([disabled]):is(:hover, [open], :active) > .toolbarbutton-icon,
+.urlbarView-row[selected], .urlbarView-row:hover, .tab-close-button:hover, #urlbar-input-container .urlbar-page-action:hover {
+  background-color: transparent !important;
+  background-image: linear-gradient(135deg,
+    color-mix(in srgb, var(--ttg-accent) 30%, transparent),
+    color-mix(in srgb, var(--ttg-jaune) 30%, transparent)) !important;
+}
+:root {
+  --panel-item-hover-bgcolor: color-mix(in srgb, var(--ttg-accent) 22%, transparent) !important;
+  --panel-item-active-bgcolor: color-mix(in srgb, var(--ttg-jaune) 28%, transparent) !important;
+  --panel-item-selected-bgcolor: color-mix(in srgb, var(--ttg-accent) 22%, transparent) !important;
+  --urlbar-popup-url-color: var(--ttg-accent) !important;
+  --button-primary-bgcolor: var(--ttg-accent) !important;
+  --button-primary-hover-bgcolor: #1f66dc !important;
+  --button-primary-active-bgcolor: #1a56bb !important;
+  --focus-outline-color: var(--ttg-accent) !important;
+}

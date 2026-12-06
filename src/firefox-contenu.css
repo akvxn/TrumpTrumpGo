@@ -70,7 +70,15 @@
   moz-card, .card, .category, groupbox, .subcategory { border-radius: 16px !important; }
   .category { border-radius: 12px !important; }
   .category[selected], .category:hover { color: inherit; }
-  .category[selected] { background-color: color-mix(in srgb, var(--ttg-accent) 18%, transparent) !important; box-shadow: inset 3px 0 0 var(--ttg-jaune); }
+  .category[selected] { background-color: transparent !important; background-image: linear-gradient(135deg, var(--ttg-accent), color-mix(in srgb, var(--ttg-accent) 45%, var(--ttg-jaune)) 55%, var(--ttg-jaune)) !important; color: #fff !important; text-shadow: 0 1px 2px rgba(0,0,0,.35); }
+  button.primary, .primary, button[default], .actions button[default], moz-button[type="primary"]::part(button), button.primary:hover {
+    background-color: transparent !important; background-image: linear-gradient(135deg, var(--ttg-accent), color-mix(in srgb, var(--ttg-accent) 45%, var(--ttg-jaune)) 60%, var(--ttg-jaune)) !important;
+    color: #fff !important; text-shadow: 0 1px 2px rgba(0,0,0,.35); border-color: transparent !important;
+  }
+  moz-toggle[pressed]::part(button), input[type="checkbox"]:checked, input[type="radio"]:checked, .toggle-button[aria-pressed="true"] {
+    background-color: transparent !important; background-image: linear-gradient(135deg, var(--ttg-accent), var(--ttg-jaune)) !important; border-color: transparent !important;
+  }
+  ::selection { background: color-mix(in srgb, var(--ttg-accent) 40%, transparent); }
   #category-sync, #syncGroup, #firefoxAccountCategory, [data-category="paneSync"] { display: none !important; }
   h1, h2, .header-name { font-weight: 650; letter-spacing: -.02em; }
 }

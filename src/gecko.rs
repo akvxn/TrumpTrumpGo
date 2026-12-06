@@ -12,11 +12,15 @@ pub const REGLAGES: &[(&str, &str)] = &[
     ("browser.compactmode.show", "true"),
     ("browser.toolbars.bookmarks.visibility", "\"never\""),
     // --- Memoire : moins de processus, onglets inactifs dechargeables ---
-    ("dom.ipc.processCount", "4"),
+    ("dom.ipc.processCount", "2"),
+    ("dom.ipc.processCount.webIsolated", "2"),
+    ("memory.free_dirty_pages", "true"),
+    ("media.memory_cache_max_size", "16384"),
+    ("browser.sessionhistory.max_entries", "20"),
     ("browser.tabs.unloadOnLowMemory", "true"),
-    ("browser.sessionhistory.max_total_viewers", "2"),
-    ("browser.cache.memory.capacity", "49152"),
-    ("image.mem.max_decoded_image_kb", "51200"),
+    ("browser.sessionhistory.max_total_viewers", "0"),
+    ("browser.cache.memory.capacity", "16384"),
+    ("image.mem.max_decoded_image_kb", "20480"),
     ("browser.sessionstore.interval", "60000"),
     ("browser.sessionstore.max_tabs_undo", "3"),
     ("dom.ipc.processPrelaunch.enabled", "false"),
@@ -32,7 +36,7 @@ pub const REGLAGES: &[(&str, &str)] = &[
     ("browser.fullscreen.animate", "false"),
     ("toolkit.cosmeticAnimations.enabled", "false"),
     ("browser.newtabpage.enabled", "false"),
-    ("browser.startup.homepage", "\"https://duckduckgo.com/\""),
+    ("browser.startup.homepage", "\"https://duckduckgo.com/?kak=-1&kax=-1&kaq=-1&kap=-1&kao=-1&kau=-1\""),
     ("browser.shell.checkDefaultBrowser", "false"),
     ("browser.aboutwelcome.enabled", "false"),
     // --- Pas de compte Mozilla, pas de synchronisation ni de services Mozilla en arrière-plan ---
@@ -47,6 +51,15 @@ pub const REGLAGES: &[(&str, &str)] = &[
     ("browser.urlbar.suggest.quicksuggest.sponsored", "false"),
     ("browser.urlbar.suggest.quicksuggest.nonsponsored", "false"),
     ("browser.promo.focus.enabled", "false"),
+    ("browser.newtabpage.activity-stream.asrouter.providers.onboarding", "\"\""),
+    ("browser.newtabpage.activity-stream.asrouter.providers.message-groups", "\"\""),
+    ("browser.newtabpage.activity-stream.asrouter.providers.messaging-experiments", "\"\""),
+    ("browser.newtabpage.activity-stream.asrouter.providers.snippets", "\"\""),
+    ("browser.newtabpage.activity-stream.asrouter.providers.whats-new-panel", "\"\""),
+    ("browser.newtabpage.activity-stream.asrouter.userprefs.cfr.addons", "false"),
+    ("browser.newtabpage.activity-stream.asrouter.userprefs.cfr.features", "false"),
+    ("browser.shell.didSkipDefaultBrowserCheckOnFirstRun", "true"),
+    ("browser.defaultbrowser.notificationbar", "false"),
     ("browser.promo.pin.enabled", "false"),
     ("browser.startup.upgradeDialog.enabled", "false"),
     ("browser.startup.firstrunSkipsHomepage", "true"),
@@ -106,7 +119,7 @@ pub fn preparer_profil(profil: &Path) -> std::io::Result<()> {
 }
 
 /// Change quand la façon de renommer le moteur change : force une nouvelle copie.
-const REVISION_MARQUE: &str = "6";
+const REVISION_MARQUE: &str = "8";
 const NOM_MOTEUR: &str = "TrumpTrumpGo-moteur.exe";
 const MARQUE: &str = "TrumpTrumpGo";
 /// Fichiers de la copie qui permettraient au moteur de se modifier ou de se déclarer navigateur par défaut.
@@ -305,10 +318,50 @@ mod fenetres {
         pids
     }
 
+    /// Rend à Windows la mémoire inutilisée des processus du moteur (et du lanceur) : elle revient à la demande.
+    pub fn alleger(pids: &[u32]) {
+        use windows_sys::Win32::Foundation::CloseHandle;
+        use windows_sys::Win32::System::ProcessStatus::K32EmptyWorkingSet;
+        use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcess, PROCESS_QUERY_INFORMATION, PROCESS_SET_QUOTA};
+        unsafe {
+            for &pid in pids {
+                let processus = OpenProcess(PROCESS_SET_QUOTA | PROCESS_QUERY_INFORMATION, 0, pid);
+                if !processus.is_null() {
+                    K32EmptyWorkingSet(processus);
+                    CloseHandle(processus);
+                }
+            }
+            K32EmptyWorkingSet(GetCurrentProcess());
+        }
+    }
+
+    /// Joue un son (mp3, wav...) sans bloquer le démarrage.
+    pub fn jouer(chemin: std::path::PathBuf) {
+        use windows_sys::Win32::Media::Multimedia::mciSendStringW;
+        std::thread::spawn(move || {
+            let commande = |texte: &str| {
+                let texte: Vec<u16> = texte.encode_utf16().chain(Some(0)).collect();
+                unsafe { mciSendStringW(texte.as_ptr(), std::ptr::null_mut(), 0, std::ptr::null_mut()) };
+            };
+            commande(&format!("open \"{}\" type mpegvideo alias ttgson", chemin.display()));
+            commande("play ttgson wait");
+            commande("close ttgson");
+        });
+    }
+
     pub fn erreur(message: &str) {
         let texte: Vec<u16> = message.encode_utf16().chain(Some(0)).collect();
         let titre: Vec<u16> = "TrumpTrumpGo".encode_utf16().chain(Some(0)).collect();
         unsafe { MessageBoxW(std::ptr::null_mut(), texte.as_ptr(), titre.as_ptr(), MB_OK | MB_ICONERROR) };
+    }
+}
+
+/// Son joué au lancement : `demarrage.mp3` dans le dossier des réglages (il reste sur ton PC, hors de GitHub).
+pub fn jouer_demarrage(reglages: &Path) {
+    let fichier = reglages.join("demarrage.mp3");
+    if fichier.is_file() {
+        #[cfg(windows)]
+        fenetres::jouer(fichier);
     }
 }
 
@@ -336,6 +389,7 @@ fn demarrer(racine: &Path) -> Result<(), String> {
     // Firefox peut se relancer lui-même au premier démarrage : on suit tous ses processus, pas un seul.
     let debut = std::time::Instant::now();
     let mut vu = false;
+    let mut tours: u32 = 20; // premier allègement après ~5 s, une fois le moteur lancé
     loop {
         let pids = fenetres::pids_moteur(NOM_MOTEUR);
         if pids.is_empty() {
@@ -344,7 +398,11 @@ fn demarrer(racine: &Path) -> Result<(), String> {
             }
         } else {
             vu = true;
-            fenetres::mettre_icone(pids);
+            fenetres::mettre_icone(pids.clone());
+            if tours % 30 == 0 {
+                fenetres::alleger(&pids);
+            }
+            tours += 1;
         }
         std::thread::sleep(std::time::Duration::from_millis(500));
     }    Ok(())
@@ -357,8 +415,8 @@ mod tests {
     #[test]
     fn user_js_contient_les_reglages_memoire() {
         let texte = contenu_user_js();
-        assert!(texte.contains("user_pref(\"dom.ipc.processCount\", 4);"));
-        assert!(texte.contains("user_pref(\"browser.startup.homepage\", \"https://duckduckgo.com/\");"));
+        assert!(texte.contains("user_pref(\"dom.ipc.processCount\", 2);"));
+        assert!(texte.contains("user_pref(\"browser.startup.homepage\", \"https://duckduckgo.com/?kak=-1"));
     }
 
     #[test]
