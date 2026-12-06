@@ -6,6 +6,11 @@ use std::process::Command;
 
 /// Reglages ecrits dans le `user.js` du profil TrumpTrumpGo.
 pub const REGLAGES: &[(&str, &str)] = &[
+    // --- Interface : style TrumpTrumpGo (userChrome.css), onglets dans la barre de titre ---
+    ("toolkit.legacyUserProfileCustomizations.stylesheets", "true"),
+    ("browser.tabs.inTitlebar", "1"),
+    ("browser.compactmode.show", "true"),
+    ("browser.toolbars.bookmarks.visibility", "\"never\""),
     // --- Memoire : moins de processus, onglets inactifs dechargeables ---
     ("dom.ipc.processCount", "4"),
     ("browser.tabs.unloadOnLowMemory", "true"),
@@ -58,8 +63,12 @@ pub fn trouver_firefox() -> Option<PathBuf> {
         .find(|chemin| chemin.is_file())
 }
 
+/// Style de l'interface (onglets, barre d'adresse) appliqué à Firefox.
+pub const STYLE: &str = include_str!("firefox.css");
+
 pub fn preparer_profil(profil: &Path) -> std::io::Result<()> {
-    std::fs::create_dir_all(profil)?;
+    std::fs::create_dir_all(profil.join("chrome"))?;
+    std::fs::write(profil.join("chrome").join("userChrome.css"), STYLE)?;
     std::fs::write(profil.join("user.js"), contenu_user_js())
 }
 
@@ -92,6 +101,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dossier);
         preparer_profil(&dossier).unwrap();
         assert!(dossier.join("user.js").is_file());
+        assert!(dossier.join("chrome").join("userChrome.css").is_file());
         let _ = std::fs::remove_dir_all(&dossier);
     }
 }

@@ -1,0 +1,75 @@
+/* Interface TrumpTrumpGo pour Firefox : onglets arrondis, barre épurée, accent orange. */
+@namespace url("http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul");
+
+:root {
+  --ttg-fond: #f6f6f8; --ttg-surface: #ffffff; --ttg-texte: #1b1c21; --ttg-discret: #6d707c;
+  --ttg-bord: #e2e3e9; --ttg-survol: rgba(20, 22, 35, .07); --ttg-accent: #ee6a2c;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ttg-fond: #17181d; --ttg-surface: #23252c; --ttg-texte: #eef0f4; --ttg-discret: #979bab;
+    --ttg-bord: #32343e; --ttg-survol: rgba(255, 255, 255, .09);
+  }
+}
+
+:root {
+  --toolbar-bgcolor: var(--ttg-surface) !important;
+  --toolbar-color: var(--ttg-texte) !important;
+  --lwt-accent-color: var(--ttg-fond) !important;
+  --lwt-text-color: var(--ttg-texte) !important;
+  --toolbarbutton-hover-background: var(--ttg-survol) !important;
+  --toolbarbutton-active-background: var(--ttg-survol) !important;
+  --toolbarbutton-border-radius: 10px !important;
+  --focus-outline-color: var(--ttg-accent) !important;
+  --tab-selected-bgcolor: var(--ttg-surface) !important;
+  --tab-selected-textcolor: var(--ttg-texte) !important;
+  --urlbar-box-bgcolor: var(--ttg-fond) !important;
+  --urlbar-box-hover-bgcolor: var(--ttg-survol) !important;
+  --urlbar-box-focus-bgcolor: var(--ttg-surface) !important;
+  --urlbar-box-text-color: var(--ttg-texte) !important;
+}
+
+/* Bandeau des onglets, dans la barre de titre */
+#TabsToolbar { background: var(--ttg-fond) !important; }
+#nav-bar {
+  background: var(--ttg-surface) !important;
+  box-shadow: none !important;
+  border-top: 1px solid var(--ttg-bord) !important;
+  border-bottom: 1px solid var(--ttg-bord) !important;
+  padding-block: 6px !important;
+}
+.tabbrowser-tab { padding-inline: 2px !important; }
+.tab-background {
+  border-radius: 10px !important;
+  margin-block: 4px !important;
+  box-shadow: none !important;
+  border: 1px solid transparent !important;
+}
+.tabbrowser-tab:hover:not([selected]) .tab-background { background: var(--ttg-survol) !important; }
+.tabbrowser-tab[selected] .tab-background {
+  background: var(--ttg-surface) !important;
+  border-color: var(--ttg-bord) !important;
+}
+.tab-label { font-weight: 500; }
+.tab-close-button { border-radius: 8px !important; }
+#tabs-newtab-button, #new-tab-button { border-radius: 10px !important; }
+
+/* Barre d'adresse arrondie, ligne de chargement en orange */
+#urlbar-background {
+  border-radius: 20px !important;
+  border: 1px solid var(--ttg-bord) !important;
+  box-shadow: none !important;
+}
+#urlbar[focused] > #urlbar-background {
+  border-color: var(--ttg-accent) !important;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ttg-accent) 30%, transparent) !important;
+}
+#urlbar { --urlbar-height: 36px !important; }
+.tab-throbber[busy], .tab-throbber[progress] { color: var(--ttg-accent) !important; }
+#tab-loading-burst, .tab-progress-container { accent-color: var(--ttg-accent); }
+.tab-progress-container { color: var(--ttg-accent) !important; }
+
+/* On enlève ce qui n'existait pas dans TrumpTrumpGo */
+#firefox-view-button, #sidebar-button, #pocket-button, #fxa-toolbar-menu-button,
+#alltabs-button, #ml-suggested-tab-group-button, #unified-extensions-button,
+#personal-bookmarks, #PersonalToolbar { display: none !important; }
